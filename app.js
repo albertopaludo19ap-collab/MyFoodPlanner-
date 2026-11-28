@@ -21,6 +21,7 @@ const state = {
   activeTab: "dashboard",
   selectedDay: "Lunedì",
   foodSearch: "",
+  draftIngredients: [],
   target: { daily_kcal: 2000, protein_g: 160, carbs_g: 200, fat_g: 60 },
   foods: [],
   recipes: [],
@@ -43,6 +44,30 @@ try {
   setMsg("Errore inizializzazione: " + (err?.message || err));
 }
 
+function calcIngredientsTotals(ingList) {
+  let grams = 0, kcal = 0, p = 0, c = 0, g = 0;
+  ingList.forEach((ing) => {
+    const gr = Number(ing.grams) || 0;
+    grams += gr;
+    const f = state.foods.find((x) => String(x.id) === String(ing.food_id));
+    if (!f) return;
+    const fac = gr / 100;
+    kcal += (Number(f.kcal_100g) || 0) * fac;
+    p += (Number(f.protein_100g) || 0) * fac;
+    c += (Number(f.carbs_100g) || 0) * fac;
+    g += (Number(f.fat_100g) || 0) * fac;
+  });
+  const per100 = grams > 0
+    ? {
+        kcal: (kcal / grams) * 100,
+        p: (p / grams) * 100,
+        c: (c / grams) * 100,
+        g: (g / grams) * 100
+      }
+    : { kcal: 0, p: 0, c: 0, g: 0 };
+  return { grams, kcal, p, c, g, per100 };
+}
+
 function entryMacros(item) {
   const grams = Number(item.grams) || 0;
   if (item.source_type === "food") {
@@ -60,19 +85,10 @@ function entryMacros(item) {
     const r = state.recipes.find((x) => String(x.id) === String(item.source_id));
     if (!r) return { kcal: 0, p: 0, c: 0, g: 0 };
     const ings = state.recipeIngredients.filter((x) => String(x.recipe_id) === String(r.id));
-    const totalGrams = ings.reduce((acc, i) => acc + (Number(i.grams) || 0), 0) || Number(r.total_grams) || 100;
-    let totKcal = 0, totP = 0, totC = 0, totG = 0;
-    ings.forEach((ing) => {
-      const f = state.foods.find((x) => String(x.id) === String(ing.food_id));
-      if (!f) return;
-      const fac = (Number(ing.grams) || 0) / 100;
-      totKcal += (Number(f.kcal_100g) || 0) * fac;
-      totP += (Number(f.protein_100g) || 0) * fac;
-      totC += (Number(f.carbs_100g) || 0) * fac;
-      totG += (Number(f.fat_100g) || 0) * fac;
-    });
-    const factor = grams / totalGrams;
-    return { kcal: totKcal * factor, p: totP * factor, c: totC * factor, g: totG * factor };
+    const tot = calcIngredientsTotals(ings);
+    const baseGrams = tot.grams || Number(r.total_grams) || 100;
+    const factor = grams / baseGrams;
+    return { kcal: tot.kcal * factor, p: tot.p * factor, c: tot.c * factor, g: tot.g * factor };
   }
   return { kcal: 0, p: 0, c: 0, g: 0 };
 }
@@ -104,7 +120,7 @@ async function loadCoreData() {
   const [tRes, fRes, rRes, riRes, pRes] = await Promise.all([
     db.from("user_targets").select("*").eq("user_id", uid).limit(1),
     db.from("foods_catalog").select("*").eq("user_id", uid).order("name", { ascending: true }),
-    db.from("recipes").select("*").eq("user_id", uid),
+    db.from("recipes").select("*").eq("user_id", uid).order("name", { ascending: true }),
     db.from("recipe_ingredients").select("*"),
     db.from("weekly_plan").select("*").eq("user_id", uid)
   ]);
@@ -221,7 +237,11 @@ function renderDashboard() {
 function renderPlanner() {
   const options = [
     ...state.foods.map((f) => `<option value="food:${f.id}">Alimento: ${f.name} (${f.kcal_100g} kcal/100g)</option>`),
-    ...state.recipes.map((r) => `<option value="recipe:${r.id}">Ricetta: ${r.name}</option>`)
+    ...state.recipes.map((r) => {
+      const ings = state.recipeIngredients.filter((x) => String(x.recipe_id) === String(r.id));
+      const p100 = Math.round(calcIngredientsTotals(ings).per100.kcal);
+      return `<option value="recipe:${r.id}">Ricetta: ${r.name} (${p100} kcal/100g)</option>`;
+    })
   ].join("");
 
   contentEl.innerHTML = `
@@ -332,6 +352,163 @@ function renderPlanner() {
         state.weeklyPlan = state.weeklyPlan.filter((x) => String(x.id) !== String(id));
         updateHeader();
         render();
+      }
+    };
+  });
+}
+
+function renderRecipes() {
+  const draftTot = calcIngredientsTotals(state.draftIngredients);
+  const foodOpts = state.foods
+    .map((f) => `<option value="${f.id}">${f.name} (${Math.round(Number(f.kcal_100g) || 0)} kcal/100g)</option>`)
+    .join("");
+
+  contentEl.innerHTML = `
+    <div class="space-y-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <h2 class="font-bold text-sm">Nuova Ricetta (calcolo automatico per 100g)</h2>
+        <input id="rec-name" type="text" placeholder="Nome ricetta (es. Pancake proteici)" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+          <select id="rec-ing-food" class="sm:col-span-2 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white">
+            ${foodOpts || `<option value="">Aggiungi prima alimenti nel catalogo</option>`}
+          </select>
+          <div class="flex gap-2">
+            <input id="rec-ing-grams" type="number" placeholder="Grammi" value="100" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+            <button id="btn-add-ing" type="button" class="px-3 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 font-semibold shrink-0">+ Ingrediente</button>
+          </div>
+        </div>
+
+        <div class="space-y-1.5">
+          ${
+            state.draftIngredients.length === 0
+              ? `<p class="text-xs text-slate-500">Nessun ingrediente aggiunto alla ricetta.</p>`
+              : state.draftIngredients
+                  .map((ing, idx) => {
+                    const f = state.foods.find((x) => String(x.id) === String(ing.food_id));
+                    return `
+                      <div class="flex items-center justify-between bg-slate-800/80 rounded-xl px-3 py-1.5 text-xs">
+                        <span>${f?.name || "Alimento"} · <strong>${ing.grams}g</strong></span>
+                        <button data-rm-ing="${idx}" type="button" class="text-rose-400 font-semibold">Rimuovi</button>
+                      </div>
+                    `;
+                  })
+                  .join("")
+          }
+        </div>
+
+        <div class="bg-slate-800/70 rounded-xl p-3 text-xs space-y-1">
+          <div class="text-slate-300 font-semibold">Peso totale: ${Math.round(draftTot.grams)}g · Totale ricetta: ${Math.round(draftTot.kcal)} kcal</div>
+          <div class="text-emerald-400 font-semibold">Valori per 100g: ${Math.round(draftTot.per100.kcal)} kcal · P ${draftTot.per100.p.toFixed(1)}g · C ${draftTot.per100.c.toFixed(1)}g · G ${draftTot.per100.g.toFixed(1)}g</div>
+        </div>
+
+        <button id="btn-save-recipe" type="button" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold">Salva Ricetta</button>
+        <p id="rec-msg" class="text-xs text-amber-300"></p>
+      </div>
+
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+        <h2 class="font-bold text-sm">Ricette Salvate (${state.recipes.length})</h2>
+        ${
+          state.recipes.length === 0
+            ? `<p class="text-xs text-slate-500">Nessuna ricetta salvata.</p>`
+            : state.recipes
+                .map((r) => {
+                  const ings = state.recipeIngredients.filter((x) => String(x.recipe_id) === String(r.id));
+                  const tot = calcIngredientsTotals(ings);
+                  return `
+                    <div class="bg-slate-800/80 rounded-xl p-3 text-xs space-y-1">
+                      <div class="flex items-center justify-between">
+                        <span class="font-bold text-slate-100">${r.name} <span class="text-slate-400 font-normal">(${Math.round(tot.grams)}g tot)</span></span>
+                        <button data-del-rec="${r.id}" type="button" class="text-rose-400 hover:text-rose-300 font-semibold">Elimina</button>
+                      </div>
+                      <div class="text-emerald-400">Per 100g: ${Math.round(tot.per100.kcal)} kcal · P ${tot.per100.p.toFixed(1)}g · C ${tot.per100.c.toFixed(1)}g · G ${tot.per100.g.toFixed(1)}g</div>
+                      <div class="text-slate-400">${ings
+                        .map((i) => {
+                          const fn = state.foods.find((f) => String(f.id) === String(i.food_id))?.name || "Alimento";
+                          return `${fn} ${i.grams}g`;
+                        })
+                        .join(" · ")}</div>
+                    </div>
+                  `;
+                })
+                .join("")
+        }
+      </div>
+    </div>
+  `;
+
+  document.getElementById("btn-add-ing").onclick = () => {
+    const foodId = document.getElementById("rec-ing-food").value;
+    const grams = Number(document.getElementById("rec-ing-grams").value) || 0;
+    if (!foodId || grams <= 0) return;
+    const savedName = document.getElementById("rec-name").value;
+    state.draftIngredients.push({ food_id: foodId, grams });
+    renderRecipes();
+    const nameInp = document.getElementById("rec-name");
+    if (nameInp) nameInp.value = savedName;
+  };
+
+  document.querySelectorAll("[data-rm-ing]").forEach((btn) => {
+    btn.onclick = () => {
+      const idx = Number(btn.dataset.rmIng);
+      const savedName = document.getElementById("rec-name").value;
+      state.draftIngredients.splice(idx, 1);
+      renderRecipes();
+      const nameInp = document.getElementById("rec-name");
+      if (nameInp) nameInp.value = savedName;
+    };
+  });
+
+  document.getElementById("btn-save-recipe").onclick = async () => {
+    const rMsg = document.getElementById("rec-msg");
+    const name = document.getElementById("rec-name").value.trim();
+    if (!name || state.draftIngredients.length === 0) {
+      rMsg.textContent = "Inserisci il nome della ricetta e almeno un ingrediente.";
+      return;
+    }
+    const tot = calcIngredientsTotals(state.draftIngredients);
+    rMsg.textContent = "Salvataggio ricetta...";
+    const { data: recData, error: recErr } = await db
+      .from("recipes")
+      .insert({
+        user_id: state.user.id,
+        name,
+        total_grams: tot.grams
+      })
+      .select()
+      .single();
+    if (recErr) {
+      rMsg.textContent = "Errore ricetta: " + recErr.message;
+      return;
+    }
+
+    const rows = state.draftIngredients.map((ing) => ({
+      recipe_id: recData.id,
+      food_id: ing.food_id,
+      grams: ing.grams
+    }));
+    const { data: ingData, error: ingErr } = await db.from("recipe_ingredients").insert(rows).select();
+    if (ingErr) {
+      rMsg.textContent = "Errore ingredienti: " + ingErr.message;
+      return;
+    }
+
+    state.recipes.push(recData);
+    state.recipes.sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+    state.recipeIngredients.push(...(ingData || []));
+    state.draftIngredients = [];
+    renderRecipes();
+  };
+
+  document.querySelectorAll("[data-del-rec]").forEach((btn) => {
+    btn.onclick = async () => {
+      const id = btn.dataset.delRec;
+      await db.from("recipe_ingredients").delete().eq("recipe_id", id);
+      const { error } = await db.from("recipes").delete().eq("id", id);
+      if (!error) {
+        state.recipes = state.recipes.filter((x) => String(x.id) !== String(id));
+        state.recipeIngredients = state.recipeIngredients.filter((x) => String(x.recipe_id) !== String(id));
+        renderRecipes();
       }
     };
   });
@@ -474,7 +651,7 @@ function render() {
 
   if (state.activeTab === "dashboard") renderDashboard();
   else if (state.activeTab === "planner") renderPlanner();
-  else if (state.activeTab === "recipes") renderPlaceholder("Ricette", "Prossimo step: gestione ricette e calcolo macro per 100g.");
+  else if (state.activeTab === "recipes") renderRecipes();
   else if (state.activeTab === "shopping") renderPlaceholder("Lista Spesa", "Prossimo step: lista spesa categorizzata con check su Supabase.");
   else if (state.activeTab === "weekly-foods") renderFoods();
   else if (state.activeTab === "supplements") renderPlaceholder("Integratori", "Prossimo step: integratori giornalieri e registro quotidiano.");
