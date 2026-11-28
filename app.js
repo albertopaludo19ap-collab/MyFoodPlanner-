@@ -451,7 +451,7 @@ function renderMacro() {
     <div class="space-y-4">
       <div class="bg-white border border-[#e7e2da] rounded-2xl p-5 space-y-3.5">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h2 class="font-editorial text-2xl font-bold text-[#5e4b25]">Recap Giornata · ${state.selectedDay}</h2>
+          <h2 class="font-editorial text-2xl font-bold text-[#5e4b25]">Recap Giornaliero · ${state.selectedDay}</h2>
           <select id="macro-day-select" class="bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3 py-1.5 text-xs font-semibold text-[#1f1d1a]">
             ${DAYS.map((d) => `<option value="${d.key}" ${d.key === state.selectedDay ? "selected" : ""}>${d.key}</option>`).join("")}
           </select>
@@ -462,20 +462,20 @@ function renderMacro() {
             <div class="bg-[#fbfaf8] border border-[#ece6dc] rounded-xl p-3 space-y-1">
               <div class="text-[#6b655c]">${m.label}</div>
               <div class="font-bold text-base text-[#1f1d1a]">${m.day}${m.unit}</div>
-              <div class="text-[11px] text-[#7a746b]">Target: ${m.target}${m.unit}</div>
+              <div class="text-[11px] text-[#7a746b]">Obiettivo: ${m.target}${m.unit}</div>
             </div>
           `).join("")}
         </div>
       </div>
 
       <div class="bg-white border border-[#e7e2da] rounded-2xl p-5 space-y-3.5">
-        <h2 class="font-editorial text-2xl font-bold text-[#5e4b25]">Recap Settimana</h2>
+        <h2 class="font-editorial text-2xl font-bold text-[#5e4b25]">Recap Settimanale</h2>
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
           ${macros.map((m) => `
             <div class="bg-[#fbfaf8] border border-[#ece6dc] rounded-xl p-3 space-y-1">
               <div class="text-[#6b655c]">${m.label} (7 gg)</div>
               <div class="font-bold text-base text-[#1f1d1a]">${m.week}${m.unit}</div>
-              <div class="text-[11px] text-[#7a746b]">Target: ${m.weekTarget}${m.unit}</div>
+              <div class="text-[11px] text-[#7a746b]">Obiettivo: ${m.weekTarget}${m.unit}</div>
             </div>
           `).join("")}
         </div>
