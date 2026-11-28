@@ -15,11 +15,11 @@ const CATEGORIES = ["Cereali", "Carne", "Pesce", "Latticini", "Legumi", "Frutta"
 const TIMINGS = ["Mattina", "Pre-workout", "Post-workout", "Pasti", "Sera", "Giornaliero"];
 
 const TAB_STYLES = {
+  dashboard: { active: "bg-[#a97824] text-white", idle: "bg-[#f7efe0] text-[#7d5715] hover:bg-[#efe3cb]" },
   planner: { active: "bg-[#b35329] text-white", idle: "bg-[#f6e8e1] text-[#8c3d19] hover:bg-[#efd8cd]" },
   shopping: { active: "bg-[#4f7748] text-white", idle: "bg-[#e8f0e6] text-[#3c5e36] hover:bg-[#dce8da]" },
   "weekly-foods": { active: "bg-[#6d599b] text-white", idle: "bg-[#ece8f5] text-[#4f3e78] hover:bg-[#e1dbf0]" },
   recipes: { active: "bg-[#b85d68] text-white", idle: "bg-[#f8e8ea] text-[#8f414b] hover:bg-[#f1d8dc]" },
-  dashboard: { active: "bg-[#a97824] text-white", idle: "bg-[#f7efe0] text-[#7d5715] hover:bg-[#efe3cb]" },
   supplements: { active: "bg-[#3f727a] text-white", idle: "bg-[#e5eff1] text-[#2c555c] hover:bg-[#d6e6e9]" }
 };
 
@@ -42,10 +42,15 @@ function getTodayISO() {
   return `${y}-${m}-${d}`;
 }
 
+function getCurrentDayItalian() {
+  const idx = (new Date().getDay() + 6) % 7;
+  return DAYS[idx]?.key || "Lunedì";
+}
+
 const state = {
   user: null,
-  activeTab: "planner",
-  selectedDay: "Lunedì",
+  activeTab: "dashboard",
+  selectedDay: getCurrentDayItalian(),
   selectedDate: getTodayISO(),
   foodSearch: "",
   shoppingFilter: "",
@@ -97,6 +102,26 @@ function calcIngredientsTotals(ingList) {
       }
     : { kcal: 0, p: 0, c: 0, g: 0 };
   return { grams, kcal, p, c, g, per100 };
+}
+
+function previewSourceKcal(rawSource, grams) {
+  const gr = Number(grams) || 0;
+  if (!rawSource || gr <= 0) return 0;
+  const [sourceType, sourceId] = rawSource.split(":");
+  if (sourceType === "food") {
+    const f = state.foods.find((x) => String(x.id) === String(sourceId));
+    if (!f) return 0;
+    return ((Number(f.kcal_100g) || 0) * gr) / 100;
+  }
+  if (sourceType === "recipe") {
+    const r = state.recipes.find((x) => String(x.id) === String(sourceId));
+    if (!r) return 0;
+    const ings = state.recipeIngredients.filter((x) => String(x.recipe_id) === String(r.id));
+    const tot = calcIngredientsTotals(ings);
+    const baseGrams = tot.grams || Number(r.total_grams) || 100;
+    return (tot.kcal * gr) / (baseGrams || 100);
+  }
+  return 0;
 }
 
 function entryMacros(item) {
@@ -181,6 +206,25 @@ function buildShoppingItems() {
   return Array.from(map.values()).sort((a, b) => (a.name || "").localeCompare(b.name || ""));
 }
 
+async function saveDailyKcalTarget(newKcal) {
+  const val = Math.max(500, Number(newKcal) || 2000);
+  const payload = {
+    user_id: state.user.id,
+    daily_kcal: val,
+    protein_g: Number(state.target.protein_g) || 160,
+    carbs_g: Number(state.target.carbs_g) || 200,
+    fat_g: Number(state.target.fat_g) || 60
+  };
+  const res = state.target.id
+    ? await db.from("user_targets").update(payload).eq("id", state.target.id).select().single()
+    : await db.from("user_targets").insert(payload).select().single();
+  if (!res.error && res.data) {
+    state.target = res.data;
+    updateHeader();
+  }
+  return res;
+}
+
 function updateHeader() {
   if (headerKcalEl) {
     headerKcalEl.textContent = `Sincronizzato con il tuo account · ${state.user?.email || ""}`;
@@ -257,23 +301,38 @@ function renderDashboard() {
   const daySum = sumMacros(dayItems);
   const weekSum = sumMacros(state.weeklyPlan);
   const tKcal = Number(state.target.daily_kcal) || 2000;
+  const weekTarget = tKcal * 7;
   const pct = Math.min(100, Math.round((daySum.kcal / (tKcal || 1)) * 100));
+
+  const shopItems = buildShoppingItems();
+  const shopChecked = shopItems.filter((it) => Boolean(state.shoppingChecks[it.key])).length;
+  const supTaken = state.supplements.filter((s) => Boolean(state.dailySupplements[String(s.id)])).length;
 
   contentEl.innerHTML = `
     <div class="space-y-4">
       <div class="bg-white border border-[#e7e2da] rounded-2xl p-5 space-y-4">
-        <div class="flex items-baseline justify-between gap-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <span class="font-editorial text-2xl font-bold text-[#1f1d1a]">${Math.round(daySum.kcal)}</span>
-            <span class="text-sm text-[#6b655c]">kcal · ${state.selectedDay}</span>
+            <p class="text-xs font-semibold uppercase tracking-wide text-[#7d5715]">Recap Giorno · ${state.selectedDay}</p>
+            <div class="flex items-baseline gap-2 mt-0.5">
+              <span class="font-editorial text-3xl font-bold text-[#1f1d1a]">${Math.round(daySum.kcal)}</span>
+              <span class="text-sm text-[#6b655c]">kcal pianificate</span>
+            </div>
           </div>
-          <span class="text-xs font-semibold text-[#7d5715] bg-[#f7efe0] px-2.5 py-1 rounded-lg">Settimana: ${Math.round(weekSum.kcal)} kcal</span>
+          <label class="flex items-center gap-2 text-xs text-[#6b655c]">
+            <span>Obiettivo kcal</span>
+            <input id="dash-quick-kcal" type="number" value="${tKcal}" min="500" step="50" class="w-24 px-2.5 py-1.5 rounded-xl border border-[#dfd8ce] bg-[#fbfaf8] text-[#1f1d1a] font-semibold text-sm text-right" />
+          </label>
         </div>
 
-        <div class="w-full h-2 bg-[#f0ece4] rounded-full overflow-hidden">
+        <div class="w-full h-2.5 bg-[#f0ece4] rounded-full overflow-hidden">
           <div class="h-full bg-[#a97824] transition-all" style="width: ${pct}%"></div>
         </div>
-        <div class="text-xs text-[#6b655c]">${pct}% dell'obiettivo giornaliero (${tKcal} kcal)</div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-[#6b655c]">
+          <span>${pct}% dell'obiettivo giornaliero (${tKcal} kcal)</span>
+          <span>Settimana: <strong class="text-[#1f1d1a]">${Math.round(weekSum.kcal)}</strong> / ${Math.round(weekTarget)} kcal</span>
+        </div>
 
         <div class="grid grid-cols-3 gap-2.5 pt-1 text-xs">
           <div class="bg-[#fbfaf8] border border-[#ece6dc] rounded-xl p-3">
@@ -288,6 +347,35 @@ function renderDashboard() {
             <div class="text-[#6b655c]">Grassi</div>
             <div class="font-bold text-sm text-[#1f1d1a] mt-0.5">${Math.round(daySum.g)}g <span class="font-normal text-[#8e877d]">/ ${state.target.fat_g ?? 60}g</span></div>
           </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div class="bg-white border border-[#e7e2da] rounded-2xl p-4 flex flex-col justify-between gap-3">
+          <div>
+            <div class="text-xs font-semibold text-[#8c3d19]">Piano · ${state.selectedDay}</div>
+            <div class="font-editorial text-2xl font-bold text-[#1f1d1a] mt-1">${dayItems.length} ${dayItems.length === 1 ? "voce" : "voci"}</div>
+            <p class="text-xs text-[#6b655c] mt-0.5">Pasti e grammature assegnate al giorno.</p>
+          </div>
+          <button data-jump="planner" type="button" class="w-full py-2 px-3 rounded-xl bg-[#f6e8e1] hover:bg-[#efd8cd] text-[#8c3d19] text-xs font-semibold transition">Apri Piano</button>
+        </div>
+
+        <div class="bg-white border border-[#e7e2da] rounded-2xl p-4 flex flex-col justify-between gap-3">
+          <div>
+            <div class="text-xs font-semibold text-[#3c5e36]">Lista Spesa</div>
+            <div class="font-editorial text-2xl font-bold text-[#1f1d1a] mt-1">${shopChecked} / ${shopItems.length}</div>
+            <p class="text-xs text-[#6b655c] mt-0.5">Articoli spuntati dalla spesa settimanale.</p>
+          </div>
+          <button data-jump="shopping" type="button" class="w-full py-2 px-3 rounded-xl bg-[#e8f0e6] hover:bg-[#dce8da] text-[#3c5e36] text-xs font-semibold transition">Apri Spesa</button>
+        </div>
+
+        <div class="bg-white border border-[#e7e2da] rounded-2xl p-4 flex flex-col justify-between gap-3">
+          <div>
+            <div class="text-xs font-semibold text-[#2c555c]">Integratori (${state.selectedDate})</div>
+            <div class="font-editorial text-2xl font-bold text-[#1f1d1a] mt-1">${supTaken} / ${state.supplements.length}</div>
+            <p class="text-xs text-[#6b655c] mt-0.5">Assunzioni giornaliere completate.</p>
+          </div>
+          <button data-jump="supplements" type="button" class="w-full py-2 px-3 rounded-xl bg-[#e5eff1] hover:bg-[#d6e6e9] text-[#2c555c] text-xs font-semibold transition">Apri Integratori</button>
         </div>
       </div>
 
@@ -317,6 +405,21 @@ function renderDashboard() {
     </div>
   `;
 
+  document.querySelectorAll("[data-jump]").forEach((btn) => {
+    btn.onclick = () => {
+      state.activeTab = btn.dataset.jump;
+      render();
+    };
+  });
+
+  const quickInp = document.getElementById("dash-quick-kcal");
+  if (quickInp) {
+    quickInp.onchange = async () => {
+      const res = await saveDailyKcalTarget(quickInp.value);
+      if (!res.error) renderDashboard();
+    };
+  }
+
   document.getElementById("btn-save-targets").onclick = async () => {
     const fb = document.getElementById("target-feedback");
     fb.textContent = "Salvataggio...";
@@ -335,7 +438,9 @@ function renderDashboard() {
     } else {
       state.target = res.data;
       updateHeader();
-      fb.textContent = "Obiettivi salvati.";
+      renderDashboard();
+      const fbAfter = document.getElementById("target-feedback");
+      if (fbAfter) fbAfter.textContent = "Obiettivi salvati.";
     }
   };
 }
@@ -354,6 +459,12 @@ function renderPlanner() {
       return `<option value="recipe:${r.id}">Ricetta: ${r.name} (${p100} kcal/100g)</option>`;
     })
   ].join("");
+
+  const defaultSource = state.foods[0]
+    ? `food:${state.foods[0].id}`
+    : state.recipes[0]
+      ? `recipe:${state.recipes[0].id}`
+      : "";
 
   contentEl.innerHTML = `
     <div class="space-y-4">
@@ -380,10 +491,10 @@ function renderPlanner() {
             <span class="font-editorial text-3xl font-bold text-[#1f1d1a]">${Math.round(daySum.kcal)}</span>
             <span class="text-sm text-[#6b655c]">kcal oggi</span>
           </div>
-          <div class="flex items-center gap-2 text-sm text-[#6b655c]">
+          <label class="flex items-center gap-2 text-sm text-[#6b655c]">
             <span>Obiettivo</span>
-            <span class="px-3 py-1 rounded-xl border border-[#e2dbd0] bg-[#fbfaf8] text-[#1f1d1a] font-medium">${goalKcal}</span>
-          </div>
+            <input id="planner-goal-input" type="number" value="${goalKcal}" min="500" step="50" class="w-24 px-3 py-1 rounded-xl border border-[#e2dbd0] bg-[#fbfaf8] text-[#1f1d1a] font-medium text-right" />
+          </label>
         </div>
         <div class="w-full h-2 bg-[#f0ece4] rounded-full overflow-hidden">
           <div class="h-full bg-[#2c2925] transition-all" style="width: ${pct}%"></div>
@@ -399,6 +510,7 @@ function renderPlanner() {
           const items = state.weeklyPlan.filter((x) => x.day_of_week === state.selectedDay && x.meal_type === meal);
           const mSum = sumMacros(items);
           const mealColor = mIdx % 2 === 0 ? "text-[#b35329]" : "text-[#4f7748]";
+          const initPreview = Math.round(previewSourceKcal(defaultSource, 100));
           return `
             <div class="bg-white border border-[#e7e2da] rounded-2xl p-4 sm:p-5 space-y-3">
               <div class="flex items-baseline justify-between">
@@ -432,10 +544,11 @@ function renderPlanner() {
                 <select data-meal-source="${meal}" class="w-full bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3.5 py-2.5 text-sm text-[#1f1d1a]">
                   ${options || `<option value="">Aggiungi prima un alimento o una ricetta</option>`}
                 </select>
-                <div class="flex items-center gap-2">
-                  <span class="px-3 py-2 rounded-xl bg-[#ece8f5] text-[#4f3e78] text-xs font-semibold shrink-0">Quantità</span>
-                  <input data-meal-grams="${meal}" type="number" value="100" min="1" class="w-24 bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3 py-2 text-sm text-[#1f1d1a] text-center" />
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="px-2.5 py-2 rounded-xl bg-[#ece8f5] text-[#4f3e78] text-xs font-semibold shrink-0">Quantità</span>
+                  <input data-meal-grams="${meal}" type="number" value="100" min="1" class="w-20 bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-2.5 py-2 text-sm text-[#1f1d1a] text-center" />
                   <span class="px-2.5 py-2 rounded-xl bg-[#ece8f5] text-[#4f3e78] text-xs font-semibold shrink-0">g</span>
+                  <span data-meal-kcal-box="${meal}" class="px-2.5 py-2 rounded-xl bg-[#f7efe0] border border-[#eadcc2] text-[#7d5715] text-xs font-semibold shrink-0">${initPreview} kcal</span>
                   <button data-meal-add="${meal}" type="button" class="ml-auto px-4 py-2 rounded-xl bg-[#a97824] hover:bg-[#91651b] text-white text-xs font-semibold transition shrink-0">Aggiungi</button>
                 </div>
                 <p data-meal-msg="${meal}" class="text-xs text-[#b35329]"></p>
@@ -447,11 +560,32 @@ function renderPlanner() {
     </div>
   `;
 
+  const goalInput = document.getElementById("planner-goal-input");
+  if (goalInput) {
+    goalInput.onchange = async () => {
+      const res = await saveDailyKcalTarget(goalInput.value);
+      if (!res.error) renderPlanner();
+    };
+  }
+
   document.querySelectorAll(".day-btn").forEach((b) => {
     b.onclick = () => {
       state.selectedDay = b.dataset.day;
       render();
     };
+  });
+
+  MEALS.forEach((meal) => {
+    const sel = document.querySelector(`[data-meal-source="${meal}"]`);
+    const inp = document.querySelector(`[data-meal-grams="${meal}"]`);
+    const box = document.querySelector(`[data-meal-kcal-box="${meal}"]`);
+    const syncPreview = () => {
+      if (!box) return;
+      const kcalVal = Math.round(previewSourceKcal(sel?.value || "", inp?.value || 0));
+      box.textContent = `${kcalVal} kcal`;
+    };
+    if (sel) sel.onchange = syncPreview;
+    if (inp) inp.oninput = syncPreview;
   });
 
   document.querySelectorAll("[data-meal-add]").forEach((btn) => {
@@ -1039,7 +1173,7 @@ function render() {
   document.querySelectorAll(".tab-btn").forEach((btn) => {
     const tab = btn.dataset.tab;
     const active = tab === state.activeTab;
-    const palette = TAB_STYLES[tab] || TAB_STYLES.planner;
+    const palette = TAB_STYLES[tab] || TAB_STYLES.dashboard;
     btn.className = `tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition ${
       active ? palette.active : palette.idle
     }`;
@@ -1047,9 +1181,9 @@ function render() {
 
   if (state.activeTab === "dashboard") renderDashboard();
   else if (state.activeTab === "planner") renderPlanner();
-  else if (state.activeTab === "recipes") renderRecipes();
   else if (state.activeTab === "shopping") renderShopping();
   else if (state.activeTab === "weekly-foods") renderFoods();
+  else if (state.activeTab === "recipes") renderRecipes();
   else if (state.activeTab === "supplements") renderSupplements();
 }
 
