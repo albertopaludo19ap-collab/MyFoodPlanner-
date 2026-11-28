@@ -1,10 +1,27 @@
 const SUPABASE_URL = "https://fbuvknnpcqzusddjukgx.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_BUW6AcGy64MurZWGyQeiPw_611HI7ul";
 
-const DAYS = ["Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato", "Domenica"];
+const DAYS = [
+  { key: "Lunedì", short: "Lun" },
+  { key: "Martedì", short: "Mar" },
+  { key: "Mercoledì", short: "Mer" },
+  { key: "Giovedì", short: "Gio" },
+  { key: "Venerdì", short: "Ven" },
+  { key: "Sabato", short: "Sab" },
+  { key: "Domenica", short: "Dom" }
+];
 const MEALS = ["Colazione", "Pranzo", "Cena", "Spuntino", "Spuntino Extra"];
 const CATEGORIES = ["Cereali", "Carne", "Pesce", "Latticini", "Legumi", "Frutta", "Verdura", "Altro"];
 const TIMINGS = ["Mattina", "Pre-workout", "Post-workout", "Pasti", "Sera", "Giornaliero"];
+
+const TAB_STYLES = {
+  planner: { active: "bg-[#b35329] text-white", idle: "bg-[#f6e8e1] text-[#8c3d19] hover:bg-[#efd8cd]" },
+  shopping: { active: "bg-[#4f7748] text-white", idle: "bg-[#e8f0e6] text-[#3c5e36] hover:bg-[#dce8da]" },
+  "weekly-foods": { active: "bg-[#6d599b] text-white", idle: "bg-[#ece8f5] text-[#4f3e78] hover:bg-[#e1dbf0]" },
+  recipes: { active: "bg-[#b85d68] text-white", idle: "bg-[#f8e8ea] text-[#8f414b] hover:bg-[#f1d8dc]" },
+  dashboard: { active: "bg-[#a97824] text-white", idle: "bg-[#f7efe0] text-[#7d5715] hover:bg-[#efe3cb]" },
+  supplements: { active: "bg-[#3f727a] text-white", idle: "bg-[#e5eff1] text-[#2c555c] hover:bg-[#d6e6e9]" }
+};
 
 const msgEl = document.getElementById("auth-msg");
 const emailEl = document.getElementById("auth-email");
@@ -27,7 +44,7 @@ function getTodayISO() {
 
 const state = {
   user: null,
-  activeTab: "dashboard",
+  activeTab: "planner",
   selectedDay: "Lunedì",
   selectedDate: getTodayISO(),
   foodSearch: "",
@@ -165,10 +182,8 @@ function buildShoppingItems() {
 }
 
 function updateHeader() {
-  const weekSum = sumMacros(state.weeklyPlan);
-  const weekTarget = (Number(state.target.daily_kcal) || 2000) * 7;
   if (headerKcalEl) {
-    headerKcalEl.textContent = `Settimana: ${Math.round(weekSum.kcal)} / ${Math.round(weekTarget)} kcal · ${state.user?.email || ""}`;
+    headerKcalEl.textContent = `Sincronizzato con il tuo account · ${state.user?.email || ""}`;
   }
 }
 
@@ -242,59 +257,62 @@ function renderDashboard() {
   const daySum = sumMacros(dayItems);
   const weekSum = sumMacros(state.weeklyPlan);
   const tKcal = Number(state.target.daily_kcal) || 2000;
+  const pct = Math.min(100, Math.round((daySum.kcal / (tKcal || 1)) * 100));
 
   contentEl.innerHTML = `
     <div class="space-y-4">
-      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
-        <div class="flex items-center justify-between">
-          <h2 class="font-bold text-base">Target Giornaliero</h2>
-          <span class="text-xs text-emerald-400">Settimana: ${Math.round(weekSum.kcal)} kcal</span>
+      <div class="bg-white border border-[#e7e2da] rounded-2xl p-5 space-y-4">
+        <div class="flex items-baseline justify-between gap-2">
+          <div>
+            <span class="font-editorial text-2xl font-bold text-[#1f1d1a]">${Math.round(daySum.kcal)}</span>
+            <span class="text-sm text-[#6b655c]">kcal · ${state.selectedDay}</span>
+          </div>
+          <span class="text-xs font-semibold text-[#7d5715] bg-[#f7efe0] px-2.5 py-1 rounded-lg">Settimana: ${Math.round(weekSum.kcal)} kcal</span>
         </div>
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-          <label class="bg-slate-800 p-2.5 rounded-xl">
-            <span class="text-slate-400 block">Kcal / giorno</span>
-            <input id="inp-target-kcal" type="number" value="${state.target.daily_kcal ?? 2000}" class="mt-1 w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white font-semibold" />
-          </label>
-          <label class="bg-slate-800 p-2.5 rounded-xl">
-            <span class="text-slate-400 block">Proteine (g)</span>
-            <input id="inp-target-p" type="number" value="${state.target.protein_g ?? 160}" class="mt-1 w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white font-semibold" />
-          </label>
-          <label class="bg-slate-800 p-2.5 rounded-xl">
-            <span class="text-slate-400 block">Carboidrati (g)</span>
-            <input id="inp-target-c" type="number" value="${state.target.carbs_g ?? 200}" class="mt-1 w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white font-semibold" />
-          </label>
-          <label class="bg-slate-800 p-2.5 rounded-xl">
-            <span class="text-slate-400 block">Grassi (g)</span>
-            <input id="inp-target-g" type="number" value="${state.target.fat_g ?? 60}" class="mt-1 w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white font-semibold" />
-          </label>
+
+        <div class="w-full h-2 bg-[#f0ece4] rounded-full overflow-hidden">
+          <div class="h-full bg-[#a97824] transition-all" style="width: ${pct}%"></div>
         </div>
-        <button id="btn-save-targets" type="button" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold">Salva Target</button>
-        <p id="target-feedback" class="text-xs text-emerald-300"></p>
+        <div class="text-xs text-[#6b655c]">${pct}% dell'obiettivo giornaliero (${tKcal} kcal)</div>
+
+        <div class="grid grid-cols-3 gap-2.5 pt-1 text-xs">
+          <div class="bg-[#fbfaf8] border border-[#ece6dc] rounded-xl p-3">
+            <div class="text-[#6b655c]">Proteine</div>
+            <div class="font-bold text-sm text-[#1f1d1a] mt-0.5">${Math.round(daySum.p)}g <span class="font-normal text-[#8e877d]">/ ${state.target.protein_g ?? 160}g</span></div>
+          </div>
+          <div class="bg-[#fbfaf8] border border-[#ece6dc] rounded-xl p-3">
+            <div class="text-[#6b655c]">Carboidrati</div>
+            <div class="font-bold text-sm text-[#1f1d1a] mt-0.5">${Math.round(daySum.c)}g <span class="font-normal text-[#8e877d]">/ ${state.target.carbs_g ?? 200}g</span></div>
+          </div>
+          <div class="bg-[#fbfaf8] border border-[#ece6dc] rounded-xl p-3">
+            <div class="text-[#6b655c]">Grassi</div>
+            <div class="font-bold text-sm text-[#1f1d1a] mt-0.5">${Math.round(daySum.g)}g <span class="font-normal text-[#8e877d]">/ ${state.target.fat_g ?? 60}g</span></div>
+          </div>
+        </div>
       </div>
 
-      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
-        <div class="flex items-center justify-between">
-          <h2 class="font-bold text-base">Riepilogo ${state.selectedDay}</h2>
-          <span class="text-xs text-slate-400">${Math.round(daySum.kcal)} / ${tKcal} kcal</span>
+      <div class="bg-white border border-[#e7e2da] rounded-2xl p-5 space-y-3">
+        <h2 class="font-editorial text-xl font-bold text-[#1f1d1a]">Imposta Obiettivi Giornalieri</h2>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+          <label class="bg-[#fbfaf8] border border-[#e7e2da] p-3 rounded-xl">
+            <span class="text-[#6b655c] block">Obiettivo Kcal</span>
+            <input id="inp-target-kcal" type="number" value="${state.target.daily_kcal ?? 2000}" class="mt-1 w-full bg-white border border-[#dfd8ce] rounded-lg px-2.5 py-1.5 text-[#1f1d1a] font-semibold" />
+          </label>
+          <label class="bg-[#fbfaf8] border border-[#e7e2da] p-3 rounded-xl">
+            <span class="text-[#6b655c] block">Proteine (g)</span>
+            <input id="inp-target-p" type="number" value="${state.target.protein_g ?? 160}" class="mt-1 w-full bg-white border border-[#dfd8ce] rounded-lg px-2.5 py-1.5 text-[#1f1d1a] font-semibold" />
+          </label>
+          <label class="bg-[#fbfaf8] border border-[#e7e2da] p-3 rounded-xl">
+            <span class="text-[#6b655c] block">Carboidrati (g)</span>
+            <input id="inp-target-c" type="number" value="${state.target.carbs_g ?? 200}" class="mt-1 w-full bg-white border border-[#dfd8ce] rounded-lg px-2.5 py-1.5 text-[#1f1d1a] font-semibold" />
+          </label>
+          <label class="bg-[#fbfaf8] border border-[#e7e2da] p-3 rounded-xl">
+            <span class="text-[#6b655c] block">Grassi (g)</span>
+            <input id="inp-target-g" type="number" value="${state.target.fat_g ?? 60}" class="mt-1 w-full bg-white border border-[#dfd8ce] rounded-lg px-2.5 py-1.5 text-[#1f1d1a] font-semibold" />
+          </label>
         </div>
-        <div class="grid grid-cols-4 gap-2 text-center text-xs">
-          <div class="bg-slate-800 rounded-xl p-2.5">
-            <div class="text-slate-400">Kcal</div>
-            <div class="font-bold text-sm text-emerald-400">${Math.round(daySum.kcal)}</div>
-          </div>
-          <div class="bg-slate-800 rounded-xl p-2.5">
-            <div class="text-slate-400">Pro</div>
-            <div class="font-bold text-sm">${Math.round(daySum.p)}g</div>
-          </div>
-          <div class="bg-slate-800 rounded-xl p-2.5">
-            <div class="text-slate-400">Carbo</div>
-            <div class="font-bold text-sm">${Math.round(daySum.c)}g</div>
-          </div>
-          <div class="bg-slate-800 rounded-xl p-2.5">
-            <div class="text-slate-400">Grassi</div>
-            <div class="font-bold text-sm">${Math.round(daySum.g)}g</div>
-          </div>
-        </div>
+        <button id="btn-save-targets" type="button" class="px-4 py-2 rounded-xl bg-[#a97824] hover:bg-[#91651b] text-white text-xs font-semibold transition">Salva Obiettivi</button>
+        <p id="target-feedback" class="text-xs text-[#4f7748] font-medium"></p>
       </div>
     </div>
   `;
@@ -317,14 +335,19 @@ function renderDashboard() {
     } else {
       state.target = res.data;
       updateHeader();
-      fb.textContent = "Target salvati su Supabase.";
+      fb.textContent = "Obiettivi salvati.";
     }
   };
 }
 
 function renderPlanner() {
+  const dayItems = state.weeklyPlan.filter((x) => x.day_of_week === state.selectedDay);
+  const daySum = sumMacros(dayItems);
+  const goalKcal = Number(state.target.daily_kcal) || 2000;
+  const pct = Math.min(100, Math.round((daySum.kcal / (goalKcal || 1)) * 100));
+
   const options = [
-    ...state.foods.map((f) => `<option value="food:${f.id}">Alimento: ${f.name} (${f.kcal_100g} kcal/100g)</option>`),
+    ...state.foods.map((f) => `<option value="food:${f.id}">${f.name} (${Math.round(Number(f.kcal_100g) || 0)} kcal/100g)</option>`),
     ...state.recipes.map((r) => {
       const ings = state.recipeIngredients.filter((x) => String(x.recipe_id) === String(r.id));
       const p100 = Math.round(calcIngredientsTotals(ings).per100.kcal);
@@ -334,58 +357,89 @@ function renderPlanner() {
 
   contentEl.innerHTML = `
     <div class="space-y-4">
-      <div class="flex overflow-x-auto gap-1.5 pb-1">
-        ${DAYS.map(
-          (d) => `<button data-day="${d}" type="button" class="day-btn px-3 py-1.5 rounded-xl text-xs font-semibold ${
-            d === state.selectedDay ? "bg-emerald-600 text-white" : "bg-slate-900 text-slate-300 border border-slate-800"
-          }">${d}</button>`
-        ).join("")}
+      <div class="grid grid-cols-7 gap-1.5 sm:gap-2">
+        ${DAYS.map((d) => {
+          const active = d.key === state.selectedDay;
+          const dKcal = Math.round(sumMacros(state.weeklyPlan.filter((x) => x.day_of_week === d.key)).kcal);
+          return `
+            <button data-day="${d.key}" type="button" class="day-btn py-2 px-1 rounded-xl text-center transition border ${
+              active
+                ? "bg-[#b35329] text-white border-[#b35329] shadow-xs"
+                : "bg-[#f8eae3] text-[#7c3718] border-[#ecd6cb] hover:bg-[#f2dfd6]"
+            }">
+              <div class="text-xs font-semibold">${d.short}</div>
+              <div class="text-[11px] opacity-85 mt-0.5">${dKcal > 0 ? dKcal : "–"}</div>
+            </button>
+          `;
+        }).join("")}
       </div>
 
-      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
-        <h2 class="font-bold text-sm">Aggiungi a ${state.selectedDay}</h2>
-        <div class="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
-          <select id="plan-meal" class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white">
-            ${MEALS.map((m) => `<option value="${m}">${m}</option>`).join("")}
-          </select>
-          <select id="plan-source" class="sm:col-span-2 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white">
-            ${options || `<option value="">Nessun alimento o ricetta ancora salvato</option>`}
-          </select>
-          <input id="plan-grams" type="number" placeholder="Grammi" value="100" class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+      <div class="bg-white border border-[#e7e2da] rounded-2xl p-4 sm:p-5 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-baseline gap-2">
+            <span class="font-editorial text-3xl font-bold text-[#1f1d1a]">${Math.round(daySum.kcal)}</span>
+            <span class="text-sm text-[#6b655c]">kcal oggi</span>
+          </div>
+          <div class="flex items-center gap-2 text-sm text-[#6b655c]">
+            <span>Obiettivo</span>
+            <span class="px-3 py-1 rounded-xl border border-[#e2dbd0] bg-[#fbfaf8] text-[#1f1d1a] font-medium">${goalKcal}</span>
+          </div>
         </div>
-        <button id="btn-add-plan" type="button" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold">Aggiungi al Piano</button>
-        <p id="plan-msg" class="text-xs text-amber-300"></p>
+        <div class="w-full h-2 bg-[#f0ece4] rounded-full overflow-hidden">
+          <div class="h-full bg-[#2c2925] transition-all" style="width: ${pct}%"></div>
+        </div>
+        <div class="flex items-center justify-between text-xs text-[#6b655c]">
+          <span>${pct}% dell'obiettivo</span>
+          <span>P ${Math.round(daySum.p)}g · C ${Math.round(daySum.c)}g · G ${Math.round(daySum.g)}g</span>
+        </div>
       </div>
 
-      <div class="space-y-2.5">
-        ${MEALS.map((meal) => {
+      <div class="space-y-3.5">
+        ${MEALS.map((meal, mIdx) => {
           const items = state.weeklyPlan.filter((x) => x.day_of_week === state.selectedDay && x.meal_type === meal);
           const mSum = sumMacros(items);
+          const mealColor = mIdx % 2 === 0 ? "text-[#b35329]" : "text-[#4f7748]";
           return `
-            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 space-y-2">
-              <div class="flex items-center justify-between text-xs">
-                <span class="font-bold text-slate-200">${meal}</span>
-                <span class="text-emerald-400 font-semibold">${Math.round(mSum.kcal)} kcal</span>
+            <div class="bg-white border border-[#e7e2da] rounded-2xl p-4 sm:p-5 space-y-3">
+              <div class="flex items-baseline justify-between">
+                <h2 class="font-editorial text-2xl font-bold ${mealColor}">${meal}</h2>
+                <span class="font-editorial text-lg text-[#4c4740]">${Math.round(mSum.kcal)} kcal</span>
               </div>
+
               ${
                 items.length === 0
-                  ? `<p class="text-xs text-slate-500">Nessun elemento</p>`
-                  : items
-                      .map((it) => {
-                        const label =
-                          it.source_type === "food"
-                            ? state.foods.find((f) => String(f.id) === String(it.source_id))?.name || "Alimento"
-                            : state.recipes.find((r) => String(r.id) === String(it.source_id))?.name || "Ricetta";
-                        const kcal = Math.round(entryMacros(it).kcal);
-                        return `
-                          <div class="flex items-center justify-between bg-slate-800/80 rounded-xl px-3 py-2 text-xs">
-                            <span>${label} · <strong>${it.grams}g</strong> (${kcal} kcal)</span>
-                            <button data-del-plan="${it.id}" type="button" class="text-rose-400 hover:text-rose-300 font-semibold">Rimuovi</button>
-                          </div>
-                        `;
-                      })
-                      .join("")
+                  ? `<p class="text-sm text-[#7a746b]">Nessun alimento aggiunto.</p>`
+                  : `<div class="space-y-1.5">
+                      ${items
+                        .map((it) => {
+                          const label =
+                            it.source_type === "food"
+                              ? state.foods.find((f) => String(f.id) === String(it.source_id))?.name || "Alimento"
+                              : state.recipes.find((r) => String(r.id) === String(it.source_id))?.name || "Ricetta";
+                          const kcal = Math.round(entryMacros(it).kcal);
+                          return `
+                            <div class="flex items-center justify-between bg-[#fbfaf8] border border-[#ece6dc] rounded-xl px-3 py-2 text-xs">
+                              <span class="text-[#1f1d1a]"><strong>${label}</strong> · ${it.grams}g <span class="text-[#6b655c]">(${kcal} kcal)</span></span>
+                              <button data-del-plan="${it.id}" type="button" class="text-[#b35329] hover:underline font-semibold">Rimuovi</button>
+                            </div>
+                          `;
+                        })
+                        .join("")}
+                    </div>`
               }
+
+              <div class="pt-1 space-y-2.5">
+                <select data-meal-source="${meal}" class="w-full bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3.5 py-2.5 text-sm text-[#1f1d1a]">
+                  ${options || `<option value="">Aggiungi prima un alimento o una ricetta</option>`}
+                </select>
+                <div class="flex items-center gap-2">
+                  <span class="px-3 py-2 rounded-xl bg-[#ece8f5] text-[#4f3e78] text-xs font-semibold shrink-0">Quantità</span>
+                  <input data-meal-grams="${meal}" type="number" value="100" min="1" class="w-24 bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3 py-2 text-sm text-[#1f1d1a] text-center" />
+                  <span class="px-2.5 py-2 rounded-xl bg-[#ece8f5] text-[#4f3e78] text-xs font-semibold shrink-0">g</span>
+                  <button data-meal-add="${meal}" type="button" class="ml-auto px-4 py-2 rounded-xl bg-[#a97824] hover:bg-[#91651b] text-white text-xs font-semibold transition shrink-0">Aggiungi</button>
+                </div>
+                <p data-meal-msg="${meal}" class="text-xs text-[#b35329]"></p>
+              </div>
             </div>
           `;
         }).join("")}
@@ -400,37 +454,43 @@ function renderPlanner() {
     };
   });
 
-  document.getElementById("btn-add-plan").onclick = async () => {
-    const pMsg = document.getElementById("plan-msg");
-    const rawSource = document.getElementById("plan-source").value;
-    const grams = Number(document.getElementById("plan-grams").value) || 0;
-    const mealType = document.getElementById("plan-meal").value;
-    if (!rawSource || grams <= 0) {
-      pMsg.textContent = "Seleziona un alimento/ricetta e inserisci i grammi.";
-      return;
-    }
-    const [sourceType, sourceId] = rawSource.split(":");
-    pMsg.textContent = "Salvataggio...";
-    const { data, error } = await db
-      .from("weekly_plan")
-      .insert({
-        user_id: state.user.id,
-        day_of_week: state.selectedDay,
-        meal_type: mealType,
-        source_type: sourceType,
-        source_id: sourceId,
-        grams
-      })
-      .select()
-      .single();
-    if (error) {
-      pMsg.textContent = "Errore: " + error.message;
-    } else {
-      state.weeklyPlan.push(data);
-      updateHeader();
-      render();
-    }
-  };
+  document.querySelectorAll("[data-meal-add]").forEach((btn) => {
+    btn.onclick = async () => {
+      const mealType = btn.dataset.mealAdd;
+      const sel = document.querySelector(`[data-meal-source="${mealType}"]`);
+      const inp = document.querySelector(`[data-meal-grams="${mealType}"]`);
+      const msgBox = document.querySelector(`[data-meal-msg="${mealType}"]`);
+      const rawSource = sel?.value || "";
+      const grams = Number(inp?.value) || 0;
+
+      if (!rawSource || grams <= 0) {
+        if (msgBox) msgBox.textContent = "Seleziona un elemento e indica i grammi.";
+        return;
+      }
+
+      const [sourceType, sourceId] = rawSource.split(":");
+      if (msgBox) msgBox.textContent = "Salvataggio...";
+      const { data, error } = await db
+        .from("weekly_plan")
+        .insert({
+          user_id: state.user.id,
+          day_of_week: state.selectedDay,
+          meal_type: mealType,
+          source_type: sourceType,
+          source_id: sourceId,
+          grams
+        })
+        .select()
+        .single();
+
+      if (error) {
+        if (msgBox) msgBox.textContent = "Errore: " + error.message;
+      } else {
+        state.weeklyPlan.push(data);
+        render();
+      }
+    };
+  });
 
   document.querySelectorAll("[data-del-plan]").forEach((btn) => {
     btn.onclick = async () => {
@@ -438,7 +498,6 @@ function renderPlanner() {
       const { error } = await db.from("weekly_plan").delete().eq("id", id);
       if (!error) {
         state.weeklyPlan = state.weeklyPlan.filter((x) => String(x.id) !== String(id));
-        updateHeader();
         render();
       }
     };
@@ -453,31 +512,32 @@ function renderRecipes() {
 
   contentEl.innerHTML = `
     <div class="space-y-4">
-      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
-        <h2 class="font-bold text-sm">Nuova Ricetta (calcolo automatico per 100g)</h2>
-        <input id="rec-name" type="text" placeholder="Nome ricetta (es. Pancake proteici)" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+      <div class="bg-white border border-[#e7e2da] rounded-2xl p-5 space-y-3">
+        <h2 class="font-editorial text-2xl font-bold text-[#b85d68]">Nuova Ricetta</h2>
+        <p class="text-xs text-[#6b655c]">Calcolo automatico dei valori totali e normalizzati per 100g.</p>
+        <input id="rec-name" type="text" placeholder="Nome ricetta (es. Pancake proteici)" class="w-full bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3.5 py-2.5 text-sm text-[#1f1d1a]" />
 
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
-          <select id="rec-ing-food" class="sm:col-span-2 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white">
+          <select id="rec-ing-food" class="sm:col-span-2 bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3 py-2.5 text-sm text-[#1f1d1a]">
             ${foodOpts || `<option value="">Aggiungi prima alimenti nel catalogo</option>`}
           </select>
           <div class="flex gap-2">
-            <input id="rec-ing-grams" type="number" placeholder="Grammi" value="100" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white" />
-            <button id="btn-add-ing" type="button" class="px-3 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 font-semibold shrink-0">+ Ingrediente</button>
+            <input id="rec-ing-grams" type="number" placeholder="Grammi" value="100" class="w-full bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3 py-2 text-sm text-[#1f1d1a]" />
+            <button id="btn-add-ing" type="button" class="px-3.5 py-2 rounded-xl bg-[#f8e8ea] hover:bg-[#f1d8dc] text-[#8f414b] font-semibold shrink-0">+ Ingrediente</button>
           </div>
         </div>
 
         <div class="space-y-1.5">
           ${
             state.draftIngredients.length === 0
-              ? `<p class="text-xs text-slate-500">Nessun ingrediente aggiunto alla ricetta.</p>`
+              ? `<p class="text-xs text-[#7a746b]">Nessun ingrediente aggiunto alla ricetta.</p>`
               : state.draftIngredients
                   .map((ing, idx) => {
                     const f = state.foods.find((x) => String(x.id) === String(ing.food_id));
                     return `
-                      <div class="flex items-center justify-between bg-slate-800/80 rounded-xl px-3 py-1.5 text-xs">
-                        <span>${f?.name || "Alimento"} · <strong>${ing.grams}g</strong></span>
-                        <button data-rm-ing="${idx}" type="button" class="text-rose-400 font-semibold">Rimuovi</button>
+                      <div class="flex items-center justify-between bg-[#fbfaf8] border border-[#ece6dc] rounded-xl px-3 py-2 text-xs">
+                        <span><strong>${f?.name || "Alimento"}</strong> · ${ing.grams}g</span>
+                        <button data-rm-ing="${idx}" type="button" class="text-[#b35329] font-semibold">Rimuovi</button>
                       </div>
                     `;
                   })
@@ -485,32 +545,32 @@ function renderRecipes() {
           }
         </div>
 
-        <div class="bg-slate-800/70 rounded-xl p-3 text-xs space-y-1">
-          <div class="text-slate-300 font-semibold">Peso totale: ${Math.round(draftTot.grams)}g · Totale ricetta: ${Math.round(draftTot.kcal)} kcal</div>
-          <div class="text-emerald-400 font-semibold">Valori per 100g: ${Math.round(draftTot.per100.kcal)} kcal · P ${draftTot.per100.p.toFixed(1)}g · C ${draftTot.per100.c.toFixed(1)}g · G ${draftTot.per100.g.toFixed(1)}g</div>
+        <div class="bg-[#fbfaf8] border border-[#e7e2da] rounded-xl p-3 text-xs space-y-1">
+          <div class="font-semibold text-[#1f1d1a]">Peso totale: ${Math.round(draftTot.grams)}g · Totale ricetta: ${Math.round(draftTot.kcal)} kcal</div>
+          <div class="text-[#8f414b] font-semibold">Per 100g: ${Math.round(draftTot.per100.kcal)} kcal · P ${draftTot.per100.p.toFixed(1)}g · C ${draftTot.per100.c.toFixed(1)}g · G ${draftTot.per100.g.toFixed(1)}g</div>
         </div>
 
-        <button id="btn-save-recipe" type="button" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold">Salva Ricetta</button>
-        <p id="rec-msg" class="text-xs text-amber-300"></p>
+        <button id="btn-save-recipe" type="button" class="px-4 py-2 rounded-xl bg-[#b85d68] hover:bg-[#a24d58] text-white text-xs font-semibold transition">Salva Ricetta</button>
+        <p id="rec-msg" class="text-xs text-[#b35329]"></p>
       </div>
 
-      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2.5">
-        <h2 class="font-bold text-sm">Ricette Salvate (${state.recipes.length})</h2>
+      <div class="bg-white border border-[#e7e2da] rounded-2xl p-5 space-y-3">
+        <h2 class="font-editorial text-xl font-bold text-[#1f1d1a]">Ricette Salvate (${state.recipes.length})</h2>
         ${
           state.recipes.length === 0
-            ? `<p class="text-xs text-slate-500">Nessuna ricetta salvata.</p>`
+            ? `<p class="text-sm text-[#7a746b]">Nessuna ricetta salvata.</p>`
             : state.recipes
                 .map((r) => {
                   const ings = state.recipeIngredients.filter((x) => String(x.recipe_id) === String(r.id));
                   const tot = calcIngredientsTotals(ings);
                   return `
-                    <div class="bg-slate-800/80 rounded-xl p-3 text-xs space-y-1">
+                    <div class="bg-[#fbfaf8] border border-[#ece6dc] rounded-xl p-3.5 text-xs space-y-1">
                       <div class="flex items-center justify-between">
-                        <span class="font-bold text-slate-100">${r.name} <span class="text-slate-400 font-normal">(${Math.round(tot.grams)}g tot)</span></span>
-                        <button data-del-rec="${r.id}" type="button" class="text-rose-400 hover:text-rose-300 font-semibold">Elimina</button>
+                        <span class="font-bold text-sm text-[#1f1d1a]">${r.name} <span class="text-xs font-normal text-[#6b655c]">(${Math.round(tot.grams)}g tot)</span></span>
+                        <button data-del-rec="${r.id}" type="button" class="text-[#b35329] hover:underline font-semibold">Elimina</button>
                       </div>
-                      <div class="text-emerald-400">Per 100g: ${Math.round(tot.per100.kcal)} kcal · P ${tot.per100.p.toFixed(1)}g · C ${tot.per100.c.toFixed(1)}g · G ${tot.per100.g.toFixed(1)}g</div>
-                      <div class="text-slate-400">${ings
+                      <div class="text-[#8f414b] font-medium">Per 100g: ${Math.round(tot.per100.kcal)} kcal · P ${tot.per100.p.toFixed(1)}g · C ${tot.per100.c.toFixed(1)}g · G ${tot.per100.g.toFixed(1)}g</div>
+                      <div class="text-[#6b655c]">${ings
                         .map((i) => {
                           const fn = state.foods.find((f) => String(f.id) === String(i.food_id))?.name || "Alimento";
                           return `${fn} ${i.grams}g`;
@@ -629,45 +689,43 @@ function renderShopping() {
 
   contentEl.innerHTML = `
     <div class="space-y-4">
-      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+      <div class="bg-white border border-[#e7e2da] rounded-2xl p-5 space-y-3">
         <div class="flex items-center justify-between gap-2">
           <div>
-            <h2 class="font-bold text-sm">Lista Spesa Settimanale</h2>
-            <p class="text-xs text-slate-400">Spuntati: ${checkedCount} / ${allItems.length} · Include ingredienti delle ricette</p>
+            <h2 class="font-editorial text-2xl font-bold text-[#4f7748]">Lista Spesa</h2>
+            <p class="text-xs text-[#6b655c]">Spuntati: ${checkedCount} / ${allItems.length} · Include ingredienti delle ricette</p>
           </div>
-          <button id="btn-reset-checks" type="button" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold shrink-0">Reset Spunte</button>
+          <button id="btn-reset-checks" type="button" class="px-3 py-1.5 rounded-xl bg-[#e8f0e6] hover:bg-[#dce8da] text-[#3c5e36] text-xs font-semibold shrink-0">Reset Spunte</button>
         </div>
-        <div class="flex items-center gap-2">
-          <input id="shop-filter" type="search" value="${state.shoppingFilter}" placeholder="Filtra alimento o categoria..." class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
-        </div>
-        <p id="shop-msg" class="text-xs text-amber-300"></p>
+        <input id="shop-filter" type="search" value="${state.shoppingFilter}" placeholder="Filtra alimento o categoria..." class="w-full bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3.5 py-2 text-sm text-[#1f1d1a]" />
+        <p id="shop-msg" class="text-xs text-[#b35329]"></p>
       </div>
 
       ${
         orderedCategories.length === 0
-          ? `<div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 text-xs text-slate-500">
-              Nessun elemento nella lista spesa. Aggiungi alimenti o ricette nella scheda <strong>Piano</strong> per calcolare i quantitativi settimanali.
+          ? `<div class="bg-white border border-[#e7e2da] rounded-2xl p-5 text-sm text-[#7a746b]">
+              Nessun elemento nella lista spesa. Aggiungi alimenti o ricette nella scheda <strong>Piano</strong>.
             </div>`
           : orderedCategories
               .map((cat) => {
                 const items = grouped.get(cat) || [];
                 return `
-                  <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2">
+                  <div class="bg-white border border-[#e7e2da] rounded-2xl p-4 space-y-2">
                     <div class="flex items-center justify-between text-xs">
-                      <span class="font-bold text-emerald-400">${cat}</span>
-                      <span class="text-slate-400">${items.length} ${items.length === 1 ? "voce" : "voci"}</span>
+                      <span class="font-editorial text-lg font-bold text-[#4f7748]">${cat}</span>
+                      <span class="text-[#6b655c]">${items.length} ${items.length === 1 ? "voce" : "voci"}</span>
                     </div>
                     <div class="space-y-1.5">
                       ${items
                         .map((it) => {
                           const isChecked = Boolean(state.shoppingChecks[it.key]);
                           return `
-                            <label class="flex items-center justify-between bg-slate-800/80 rounded-xl px-3 py-2.5 text-xs cursor-pointer select-none">
+                            <label class="flex items-center justify-between bg-[#fbfaf8] border border-[#ece6dc] rounded-xl px-3.5 py-2.5 text-xs cursor-pointer select-none">
                               <span class="flex items-center gap-2.5">
-                                <input data-shop-check="${it.key}" type="checkbox" ${isChecked ? "checked" : ""} class="w-4 h-4 accent-emerald-500 rounded" />
-                                <span class="${isChecked ? "line-through text-slate-500" : "text-slate-100 font-medium"}">${it.name}</span>
+                                <input data-shop-check="${it.key}" type="checkbox" ${isChecked ? "checked" : ""} class="w-4 h-4 accent-[#4f7748] rounded" />
+                                <span class="${isChecked ? "line-through text-[#9a9389]" : "text-[#1f1d1a] font-medium"}">${it.name}</span>
                               </span>
-                              <strong class="${isChecked ? "text-slate-500" : "text-emerald-300"}">${Math.round(it.grams)}g</strong>
+                              <strong class="${isChecked ? "text-[#9a9389]" : "text-[#3c5e36]"}">${Math.round(it.grams)}g</strong>
                             </label>
                           `;
                         })
@@ -739,42 +797,43 @@ function renderFoods() {
 
   contentEl.innerHTML = `
     <div class="space-y-4">
-      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
-        <h2 class="font-bold text-sm">Nuovo Alimento (valori per 100g)</h2>
+      <div class="bg-white border border-[#e7e2da] rounded-2xl p-5 space-y-3">
+        <h2 class="font-editorial text-2xl font-bold text-[#6d599b]">Nuovo Alimento</h2>
+        <p class="text-xs text-[#6b655c]">Inserisci i valori nutrizionali per 100g.</p>
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
-          <input id="food-name" type="text" placeholder="Nome (es. Riso basmati)" class="sm:col-span-2 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white" />
-          <select id="food-cat" class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white">
+          <input id="food-name" type="text" placeholder="Nome (es. Riso basmati)" class="sm:col-span-2 bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3.5 py-2.5 text-sm text-[#1f1d1a]" />
+          <select id="food-cat" class="bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3 py-2.5 text-sm text-[#1f1d1a]">
             ${CATEGORIES.map((c) => `<option value="${c}">${c}</option>`).join("")}
           </select>
         </div>
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-          <input id="food-kcal" type="number" step="any" placeholder="Kcal / 100g" class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white" />
-          <input id="food-pro" type="number" step="any" placeholder="Proteine (g)" class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white" />
-          <input id="food-carb" type="number" step="any" placeholder="Carboidrati (g)" class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white" />
-          <input id="food-fat" type="number" step="any" placeholder="Grassi (g)" class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+          <input id="food-kcal" type="number" step="any" placeholder="Kcal / 100g" class="bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3 py-2 text-sm text-[#1f1d1a]" />
+          <input id="food-pro" type="number" step="any" placeholder="Proteine (g)" class="bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3 py-2 text-sm text-[#1f1d1a]" />
+          <input id="food-carb" type="number" step="any" placeholder="Carboidrati (g)" class="bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3 py-2 text-sm text-[#1f1d1a]" />
+          <input id="food-fat" type="number" step="any" placeholder="Grassi (g)" class="bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3 py-2 text-sm text-[#1f1d1a]" />
         </div>
-        <button id="btn-add-food" type="button" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold">Salva Alimento</button>
-        <p id="food-msg" class="text-xs text-amber-300"></p>
+        <button id="btn-add-food" type="button" class="px-4 py-2 rounded-xl bg-[#6d599b] hover:bg-[#5c4987] text-white text-xs font-semibold transition">Salva Alimento</button>
+        <p id="food-msg" class="text-xs text-[#b35329]"></p>
       </div>
 
-      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+      <div class="bg-white border border-[#e7e2da] rounded-2xl p-5 space-y-3">
         <div class="flex items-center justify-between gap-2">
-          <h2 class="font-bold text-sm">Catalogo Alimenti (${filtered.length})</h2>
-          <input id="food-search" type="search" value="${state.foodSearch}" placeholder="Cerca alimento..." class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white w-44 sm:w-60" />
+          <h2 class="font-editorial text-xl font-bold text-[#1f1d1a]">Catalogo Alimenti (${filtered.length})</h2>
+          <input id="food-search" type="search" value="${state.foodSearch}" placeholder="Cerca alimento..." class="bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3 py-1.5 text-xs text-[#1f1d1a] w-44 sm:w-60" />
         </div>
         <div class="space-y-2">
           ${
             filtered.length === 0
-              ? `<p class="text-xs text-slate-500">Nessun alimento trovato.</p>`
+              ? `<p class="text-sm text-[#7a746b]">Nessun alimento trovato.</p>`
               : filtered
                   .map(
                     (f) => `
-                  <div class="flex items-center justify-between bg-slate-800/80 rounded-xl px-3 py-2.5 text-xs gap-2">
+                  <div class="flex items-center justify-between bg-[#fbfaf8] border border-[#ece6dc] rounded-xl px-3.5 py-2.5 text-xs gap-2">
                     <div>
-                      <div class="font-semibold text-slate-100">${f.name} <span class="text-slate-400 font-normal">· ${f.category || "Altro"}</span></div>
-                      <div class="text-slate-400">${Math.round(Number(f.kcal_100g) || 0)} kcal · P ${Number(f.protein_100g) || 0}g · C ${Number(f.carbs_100g) || 0}g · G ${Number(f.fat_100g) || 0}g / 100g</div>
+                      <div class="font-semibold text-sm text-[#1f1d1a]">${f.name} <span class="text-xs font-normal text-[#6b655c]">· ${f.category || "Altro"}</span></div>
+                      <div class="text-[#6b655c]">${Math.round(Number(f.kcal_100g) || 0)} kcal · P ${Number(f.protein_100g) || 0}g · C ${Number(f.carbs_100g) || 0}g · G ${Number(f.fat_100g) || 0}g / 100g</div>
                     </div>
-                    <button data-del-food="${f.id}" type="button" class="text-rose-400 hover:text-rose-300 font-semibold shrink-0">Elimina</button>
+                    <button data-del-food="${f.id}" type="button" class="text-[#b35329] hover:underline font-semibold shrink-0">Elimina</button>
                   </div>
                 `
                   )
@@ -850,46 +909,46 @@ function renderSupplements() {
 
   contentEl.innerHTML = `
     <div class="space-y-4">
-      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
-        <h2 class="font-bold text-sm">Nuovo Integratore</h2>
+      <div class="bg-white border border-[#e7e2da] rounded-2xl p-5 space-y-3">
+        <h2 class="font-editorial text-2xl font-bold text-[#3f727a]">Nuovo Integratore</h2>
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
-          <input id="sup-name" type="text" placeholder="Nome (es. Creatina monoidrato)" class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white" />
-          <input id="sup-dosage" type="text" placeholder="Dosaggio (es. 3g)" class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white" />
-          <select id="sup-timing" class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white">
+          <input id="sup-name" type="text" placeholder="Nome (es. Creatina monoidrato)" class="bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3.5 py-2.5 text-sm text-[#1f1d1a]" />
+          <input id="sup-dosage" type="text" placeholder="Dosaggio (es. 3g)" class="bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3.5 py-2.5 text-sm text-[#1f1d1a]" />
+          <select id="sup-timing" class="bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3 py-2.5 text-sm text-[#1f1d1a]">
             ${TIMINGS.map((t) => `<option value="${t}">${t}</option>`).join("")}
           </select>
         </div>
-        <button id="btn-add-sup" type="button" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold">Salva Integratore</button>
-        <p id="sup-msg" class="text-xs text-amber-300"></p>
+        <button id="btn-add-sup" type="button" class="px-4 py-2 rounded-xl bg-[#3f727a] hover:bg-[#325d64] text-white text-xs font-semibold transition">Salva Integratore</button>
+        <p id="sup-msg" class="text-xs text-[#b35329]"></p>
       </div>
 
-      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+      <div class="bg-white border border-[#e7e2da] rounded-2xl p-5 space-y-3">
         <div class="flex items-center justify-between gap-2">
           <div>
-            <h2 class="font-bold text-sm">Registro Giornaliero (${takenCount} / ${state.supplements.length})</h2>
-            <p class="text-xs text-slate-400">Spunta gli integratori assunti nella data selezionata</p>
+            <h2 class="font-editorial text-xl font-bold text-[#1f1d1a]">Registro Giornaliero (${takenCount} / ${state.supplements.length})</h2>
+            <p class="text-xs text-[#6b655c]">Spunta gli integratori assunti nella data selezionata</p>
           </div>
-          <input id="sup-date" type="date" value="${state.selectedDate}" class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white" />
+          <input id="sup-date" type="date" value="${state.selectedDate}" class="bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3 py-1.5 text-xs text-[#1f1d1a]" />
         </div>
 
         <div class="space-y-2">
           ${
             state.supplements.length === 0
-              ? `<p class="text-xs text-slate-500">Nessun integratore salvato.</p>`
+              ? `<p class="text-sm text-[#7a746b]">Nessun integratore salvato.</p>`
               : state.supplements
                   .map((s) => {
                     const idStr = String(s.id);
                     const isTaken = Boolean(state.dailySupplements[idStr]);
                     return `
-                      <div class="flex items-center justify-between bg-slate-800/80 rounded-xl px-3 py-2.5 text-xs gap-2">
+                      <div class="flex items-center justify-between bg-[#fbfaf8] border border-[#ece6dc] rounded-xl px-3.5 py-2.5 text-xs gap-2">
                         <label class="flex items-center gap-2.5 cursor-pointer select-none flex-1">
-                          <input data-sup-check="${idStr}" type="checkbox" ${isTaken ? "checked" : ""} class="w-4 h-4 accent-emerald-500 rounded" />
+                          <input data-sup-check="${idStr}" type="checkbox" ${isTaken ? "checked" : ""} class="w-4 h-4 accent-[#3f727a] rounded" />
                           <div>
-                            <div class="${isTaken ? "line-through text-slate-500" : "font-semibold text-slate-100"}">${s.name}</div>
-                            <div class="text-slate-400">${s.dosage || "Dose libera"} · ${s.timing || "Giornaliero"}</div>
+                            <div class="${isTaken ? "line-through text-[#9a9389]" : "font-semibold text-sm text-[#1f1d1a]"}">${s.name}</div>
+                            <div class="text-[#6b655c]">${s.dosage || "Dose libera"} · ${s.timing || "Giornaliero"}</div>
                           </div>
                         </label>
-                        <button data-del-sup="${idStr}" type="button" class="text-rose-400 hover:text-rose-300 font-semibold shrink-0">Elimina</button>
+                        <button data-del-sup="${idStr}" type="button" class="text-[#b35329] hover:underline font-semibold shrink-0">Elimina</button>
                       </div>
                     `;
                   })
@@ -978,9 +1037,11 @@ function renderSupplements() {
 
 function render() {
   document.querySelectorAll(".tab-btn").forEach((btn) => {
-    const active = btn.dataset.tab === state.activeTab;
-    btn.className = `tab-btn px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap ${
-      active ? "bg-emerald-600 text-white" : "text-slate-300 hover:bg-slate-800"
+    const tab = btn.dataset.tab;
+    const active = tab === state.activeTab;
+    const palette = TAB_STYLES[tab] || TAB_STYLES.planner;
+    btn.className = `tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition ${
+      active ? palette.active : palette.idle
     }`;
   });
 
@@ -1006,7 +1067,7 @@ async function showApp(user) {
   authScreen.classList.add("hidden");
   appScreen.classList.remove("hidden");
   bindTabs();
-  contentEl.innerHTML = `<p class="text-xs text-slate-400">Caricamento dati...</p>`;
+  contentEl.innerHTML = `<p class="text-xs text-[#6b655c]">Caricamento dati...</p>`;
   await loadCoreData();
   render();
 }
