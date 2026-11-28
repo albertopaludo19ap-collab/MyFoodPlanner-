@@ -49,7 +49,6 @@ function buildAppIconDataUrl() {
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, size, size);
 
-  // Foglie verdi della carota
   ctx.fillStyle = "#5cb85c";
   ctx.strokeStyle = "#355e35";
   ctx.lineWidth = 7;
@@ -69,7 +68,6 @@ function buildAppIconDataUrl() {
     ctx.restore();
   });
 
-  // Corpo carota
   ctx.beginPath();
   ctx.moveTo(205, 174);
   ctx.quadraticCurveTo(256, 158, 307, 174);
@@ -82,7 +80,6 @@ function buildAppIconDataUrl() {
   ctx.strokeStyle = "#4a2c18";
   ctx.stroke();
 
-  // Dettagli carota
   ctx.strokeStyle = "#c96810";
   ctx.lineWidth = 5;
   ctx.beginPath();
@@ -92,7 +89,6 @@ function buildAppIconDataUrl() {
   ctx.lineTo(286, 288);
   ctx.stroke();
 
-  // Occhi e sorriso carota
   ctx.fillStyle = "#3b2314";
   ctx.beginPath();
   ctx.arc(236, 224, 9, 0, Math.PI * 2);
@@ -112,7 +108,6 @@ function buildAppIconDataUrl() {
   ctx.arc(256, 232, 16, 0.2, Math.PI - 0.2);
   ctx.stroke();
 
-  // Cuoricino a sinistra
   ctx.save();
   ctx.translate(132, 266);
   ctx.scale(1.15, 1.15);
@@ -128,7 +123,6 @@ function buildAppIconDataUrl() {
   ctx.stroke();
   ctx.restore();
 
-  // Forchetta azzurra a destra
   ctx.save();
   ctx.translate(378, 268);
   ctx.rotate(0.18);
@@ -140,13 +134,11 @@ function buildAppIconDataUrl() {
   ctx.fill();
   ctx.stroke();
 
-  // Rebbi forchetta
   ctx.fillStyle = "#ffffff";
   [-10, 0, 10].forEach((xOff) => {
     ctx.fillRect(xOff - 3, -92, 6, 30);
   });
 
-  // Manico forchetta
   ctx.fillStyle = "#8ecae6";
   ctx.beginPath();
   ctx.roundRect(-9, -38, 18, 126, 9);
@@ -247,6 +239,7 @@ const state = {
   draftSupDays: [...ALL_DAY_KEYS],
   target: { daily_kcal: 2000, protein_g: 160, carbs_g: 200, fat_g: 60 },
   dailyTargets: {},
+  calcProfile: null,
   foods: [],
   recipes: [],
   recipeIngredients: [],
@@ -443,6 +436,42 @@ async function saveDailyTargetKcal(dayKey, kcalVal) {
   return { data, error };
 }
 
+async function saveBodyProfile(profile) {
+  const clean = {
+    sex: profile.sex === "female" ? "female" : "male",
+    age: Math.max(14, Math.min(100, Number(profile.age) || 28)),
+    weightKg: Math.max(35, Math.min(250, Number(profile.weightKg) || 86.5)),
+    heightCm: Math.max(120, Math.min(230, Number(profile.heightCm) || 178)),
+    activityFactor: Number(profile.activityFactor) || 1.55,
+    goalMode: ["cut", "maintenance", "bulk"].includes(profile.goalMode) ? profile.goalMode : "maintenance"
+  };
+  state.calcProfile = clean;
+
+  if (state.user?.id) {
+    try {
+      localStorage.setItem(`mfp_body_profile_${state.user.id}`, JSON.stringify(clean));
+    } catch (_) {}
+
+    const { error } = await db
+      .from("body_profiles")
+      .upsert(
+        {
+          user_id: state.user.id,
+          sex: clean.sex,
+          age: clean.age,
+          weight_kg: clean.weightKg,
+          height_cm: clean.heightCm,
+          activity_factor: clean.activityFactor,
+          goal_mode: clean.goalMode,
+          updated_at: new Date().toISOString()
+        },
+        { onConflict: "user_id" }
+      );
+    return { error };
+  }
+  return { error: null };
+}
+
 function updateHeader() {
   if (headerKcalEl) {
     headerKcalEl.textContent = `Sincronizzato con il tuo account · ${state.user?.email || ""}`;
@@ -465,9 +494,10 @@ async function loadDailySupplementsForDate(dateStr) {
 
 async function loadCoreData() {
   const uid = state.user.id;
-  const [tRes, dtRes, fRes, rRes, riRes, pRes, scRes, sRes, dsRes, ssRes] = await Promise.all([
+  const [tRes, dtRes, bpRes, fRes, rRes, riRes, pRes, scRes, sRes, dsRes, ssRes] = await Promise.all([
     db.from("user_targets").select("*").eq("user_id", uid).order("id", { ascending: true }).limit(1),
     db.from("daily_targets").select("*").eq("user_id", uid),
+    db.from("body_profiles").select("*").eq("user_id", uid).maybeSingle(),
     db.from("foods_catalog").select("*").eq("user_id", uid).order("name", { ascending: true }),
     db.from("recipes").select("*").eq("user_id", uid).order("name", { ascending: true }),
     db.from("recipe_ingredients").select("*"),
@@ -502,6 +532,43 @@ async function loadCoreData() {
     });
   }
   state.dailyTargets = dtMap;
+
+  const localProfileKey = `mfp_body_profile_${uid}`;
+  let savedLocal = null;
+  try {
+    savedLocal = JSON.parse(localStorage.getItem(localProfileKey) || "null");
+  } catch (_) {
+    savedLocal = null;
+  }
+
+  if (!bpRes?.error && bpRes?.data) {
+    state.calcProfile = {
+      sex: bpRes.data.sex || "male",
+      age: Number(bpRes.data.age) || 28,
+      weightKg: Number(bpRes.data.weight_kg) || 86.5,
+      heightCm: Number(bpRes.data.height_cm) || 178,
+      activityFactor: Number(bpRes.data.activity_factor) || 1.55,
+      goalMode: bpRes.data.goal_mode || "maintenance"
+    };
+  } else if (savedLocal && typeof savedLocal === "object") {
+    state.calcProfile = {
+      sex: savedLocal.sex || "male",
+      age: Number(savedLocal.age) || 28,
+      weightKg: Number(savedLocal.weightKg) || 86.5,
+      heightCm: Number(savedLocal.heightCm) || 178,
+      activityFactor: Number(savedLocal.activityFactor) || 1.55,
+      goalMode: savedLocal.goalMode || "maintenance"
+    };
+  } else {
+    state.calcProfile = {
+      sex: "male",
+      age: 28,
+      weightKg: 86.5,
+      heightCm: 178,
+      activityFactor: 1.55,
+      goalMode: "maintenance"
+    };
+  }
 
   state.foods = fRes.data || [];
   state.recipes = rRes.data || [];
@@ -617,6 +684,54 @@ function renderDashboard() {
   });
 }
 
+function computeNutritionPlan({ sex, age, weightKg, heightCm, activityFactor, goalMode }) {
+  const w = Math.max(35, Number(weightKg) || 86.5);
+  const h = Math.max(120, Number(heightCm) || 178);
+  const a = Math.max(14, Number(age) || 28);
+  const act = Number(activityFactor) || 1.55;
+
+  const sexOffset = sex === "female" ? -161 : 5;
+  const bmr = 10 * w + 6.25 * h - 5 * a + sexOffset;
+  const maintenanceKcal = Math.round(bmr * act);
+  const cutKcal = Math.max(1200, Math.round(maintenanceKcal * 0.82));
+  const bulkKcal = Math.round(maintenanceKcal * 1.12);
+
+  const modeConfig = {
+    cut: { label: "Dimagrimento", kcal: cutKcal, protPerKg: 2.1, fatPct: 0.25 },
+    maintenance: { label: "Mantenimento", kcal: maintenanceKcal, protPerKg: 1.9, fatPct: 0.28 },
+    bulk: { label: "Massa", kcal: bulkKcal, protPerKg: 1.8, fatPct: 0.27 }
+  };
+
+  const cfg = modeConfig[goalMode] || modeConfig.maintenance;
+  const targetKcal = cfg.kcal;
+
+  let proteinG = Math.round(w * cfg.protPerKg);
+  let fatG = Math.round((targetKcal * cfg.fatPct) / 9);
+
+  let kcalAfterPF = proteinG * 4 + fatG * 9;
+  if (kcalAfterPF > targetKcal - 120) {
+    proteinG = Math.max(60, Math.round((targetKcal * 0.30) / 4));
+    fatG = Math.max(30, Math.round((targetKcal * 0.25) / 9));
+    kcalAfterPF = proteinG * 4 + fatG * 9;
+  }
+
+  const carbsG = Math.max(20, Math.round((targetKcal - kcalAfterPF) / 4));
+  const computedKcal = proteinG * 4 + carbsG * 4 + fatG * 9;
+
+  return {
+    bmr: Math.round(bmr),
+    maintenanceKcal,
+    cutKcal,
+    bulkKcal,
+    targetKcal,
+    computedKcal,
+    proteinG,
+    carbsG,
+    fatG,
+    modeLabel: cfg.label
+  };
+}
+
 function renderMacro() {
   const dayItems = state.weeklyPlan.filter((x) => x.day_of_week === state.selectedDay);
   const daySum = sumMacros(dayItems);
@@ -627,6 +742,19 @@ function renderMacro() {
   const tP = Number(state.target.protein_g) || 160;
   const tC = Number(state.target.carbs_g) || 200;
   const tG = Number(state.target.fat_g) || 60;
+
+  if (!state.calcProfile) {
+    state.calcProfile = {
+      sex: "male",
+      age: 28,
+      weightKg: 86.5,
+      heightCm: 178,
+      activityFactor: 1.55,
+      goalMode: "maintenance"
+    };
+  }
+
+  const plan = computeNutritionPlan(state.calcProfile);
 
   const macros = [
     { label: "Calorie", day: Math.round(daySum.kcal), target: tKcal, week: Math.round(weekSum.kcal), weekTarget: tWeekKcal, unit: " kcal" },
@@ -656,6 +784,101 @@ function renderMacro() {
         </div>
       </div>
 
+      <div class="bg-white border border-[#e7e2da] rounded-2xl p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="font-editorial text-2xl font-bold text-[#5e4b25]">Calcolo Fabbisogno & Macro</h2>
+            <p class="text-xs text-[#6b655c]">BMR stimato: <strong>${plan.bmr} kcal</strong> · Mantenimento: <strong>${plan.maintenanceKcal} kcal</strong></p>
+          </div>
+          <div class="flex gap-1.5 text-xs">
+            <button data-goal-mode="cut" type="button" class="px-3 py-1.5 rounded-xl font-semibold transition ${
+              state.calcProfile.goalMode === "cut" ? "bg-[#b35329] text-white" : "bg-[#f6e8e1] text-[#8c3d19]"
+            }">Dimagrimento</button>
+            <button data-goal-mode="maintenance" type="button" class="px-3 py-1.5 rounded-xl font-semibold transition ${
+              state.calcProfile.goalMode === "maintenance" ? "bg-[#7c6538] text-white" : "bg-[#f3ede0] text-[#5e4b25]"
+            }">Mantenimento</button>
+            <button data-goal-mode="bulk" type="button" class="px-3 py-1.5 rounded-xl font-semibold transition ${
+              state.calcProfile.goalMode === "bulk" ? "bg-[#4f7748] text-white" : "bg-[#e8f0e6] text-[#3c5e36]"
+            }">Massa</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
+          <div>
+            <label class="block text-[#6b655c] mb-1">Sesso</label>
+            <select id="calc-sex" class="w-full bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-2.5 py-2 text-sm text-[#1f1d1a]">
+              <option value="male" ${state.calcProfile.sex === "male" ? "selected" : ""}>Uomo</option>
+              <option value="female" ${state.calcProfile.sex === "female" ? "selected" : ""}>Donna</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[#6b655c] mb-1">Età (anni)</label>
+            <input id="calc-age" type="number" min="14" max="100" value="${state.calcProfile.age}" class="w-full bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-2.5 py-2 text-sm text-[#1f1d1a]" />
+          </div>
+          <div>
+            <label class="block text-[#6b655c] mb-1">Peso (kg)</label>
+            <input id="calc-weight" type="number" step="0.1" min="35" max="250" value="${state.calcProfile.weightKg}" class="w-full bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-2.5 py-2 text-sm text-[#1f1d1a]" />
+          </div>
+          <div>
+            <label class="block text-[#6b655c] mb-1">Altezza (cm)</label>
+            <input id="calc-height" type="number" min="120" max="230" value="${state.calcProfile.heightCm}" class="w-full bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-2.5 py-2 text-sm text-[#1f1d1a]" />
+          </div>
+          <div class="col-span-2 sm:col-span-1">
+            <label class="block text-[#6b655c] mb-1">Attività</label>
+            <select id="calc-activity" class="w-full bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-2.5 py-2 text-sm text-[#1f1d1a]">
+              <option value="1.2" ${Number(state.calcProfile.activityFactor) === 1.2 ? "selected" : ""}>Sedentario (1.2)</option>
+              <option value="1.375" ${Number(state.calcProfile.activityFactor) === 1.375 ? "selected" : ""}>Leggero (1.38)</option>
+              <option value="1.55" ${Number(state.calcProfile.activityFactor) === 1.55 ? "selected" : ""}>Moderato (1.55)</option>
+              <option value="1.725" ${Number(state.calcProfile.activityFactor) === 1.725 ? "selected" : ""}>Attivo (1.73)</option>
+              <option value="1.9" ${Number(state.calcProfile.activityFactor) === 1.9 ? "selected" : ""}>Molto attivo (1.9)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2 text-xs">
+          <div class="bg-[#f6e8e1] border border-[#ecd6cb] rounded-xl p-3">
+            <div class="text-[#8c3d19] font-semibold">Dimagrimento</div>
+            <div class="font-bold text-base text-[#1f1d1a] mt-0.5">${plan.cutKcal} kcal</div>
+          </div>
+          <div class="bg-[#f3ede0] border border-[#e5dcc6] rounded-xl p-3">
+            <div class="text-[#5e4b25] font-semibold">Mantenimento</div>
+            <div class="font-bold text-base text-[#1f1d1a] mt-0.5">${plan.maintenanceKcal} kcal</div>
+          </div>
+          <div class="bg-[#e8f0e6] border border-[#d2e2ce] rounded-xl p-3">
+            <div class="text-[#3c5e36] font-semibold">Massa</div>
+            <div class="font-bold text-base text-[#1f1d1a] mt-0.5">${plan.bulkKcal} kcal</div>
+          </div>
+        </div>
+
+        <div class="bg-[#fbfaf8] border border-[#e7e2da] rounded-xl p-3.5 space-y-2">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-bold text-[#1f1d1a]">Macro consigliati · ${plan.modeLabel}</span>
+            <span class="font-bold text-[#7d5715]">${plan.computedKcal} kcal</span>
+          </div>
+          <div class="grid grid-cols-3 gap-2 text-xs">
+            <div class="bg-white border border-[#ece6dc] rounded-lg p-2.5">
+              <div class="text-[#6b655c]">Proteine</div>
+              <div class="font-bold text-sm text-[#1f1d1a]">${plan.proteinG}g</div>
+            </div>
+            <div class="bg-white border border-[#ece6dc] rounded-lg p-2.5">
+              <div class="text-[#6b655c]">Carboidrati</div>
+              <div class="font-bold text-sm text-[#1f1d1a]">${plan.carbsG}g</div>
+            </div>
+            <div class="bg-white border border-[#ece6dc] rounded-lg p-2.5">
+              <div class="text-[#6b655c]">Grassi</div>
+              <div class="font-bold text-sm text-[#1f1d1a]">${plan.fatG}g</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <button id="btn-apply-calc-plan" type="button" class="px-4 py-2 rounded-xl bg-[#a97824] hover:bg-[#91651b] text-white text-xs font-semibold transition">
+            Salva Profilo & Applica a ${state.selectedDay}
+          </button>
+          <span id="calc-apply-msg" class="text-xs text-[#4f7748] font-semibold"></span>
+        </div>
+      </div>
+
       <div class="bg-white border border-[#e7e2da] rounded-2xl p-5 space-y-3.5">
         <h2 class="font-editorial text-2xl font-bold text-[#5e4b25]">Recap Settimanale</h2>
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
@@ -675,6 +898,77 @@ function renderMacro() {
     state.selectedDay = e.target.value;
     renderMacro();
   };
+
+  function readCalcInputs() {
+    state.calcProfile = {
+      ...state.calcProfile,
+      sex: document.getElementById("calc-sex")?.value || "male",
+      age: Number(document.getElementById("calc-age")?.value) || 28,
+      weightKg: Number(document.getElementById("calc-weight")?.value) || 86.5,
+      heightCm: Number(document.getElementById("calc-height")?.value) || 178,
+      activityFactor: Number(document.getElementById("calc-activity")?.value) || 1.55
+    };
+  }
+
+  ["calc-sex", "calc-age", "calc-weight", "calc-height", "calc-activity"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.onchange = async () => {
+        readCalcInputs();
+        await saveBodyProfile(state.calcProfile);
+        renderMacro();
+      };
+    }
+  });
+
+  document.querySelectorAll("[data-goal-mode]").forEach((btn) => {
+    btn.onclick = async () => {
+      readCalcInputs();
+      state.calcProfile.goalMode = btn.dataset.goalMode;
+      await saveBodyProfile(state.calcProfile);
+      renderMacro();
+    };
+  });
+
+  const applyBtn = document.getElementById("btn-apply-calc-plan");
+  if (applyBtn) {
+    applyBtn.onclick = async () => {
+      readCalcInputs();
+      const { error: profErr } = await saveBodyProfile(state.calcProfile);
+      const updated = computeNutritionPlan(state.calcProfile);
+      const msgBox = document.getElementById("calc-apply-msg");
+      if (msgBox) msgBox.textContent = "Salvataggio profilo e obiettivi...";
+
+      state.target = {
+        ...state.target,
+        daily_kcal: updated.computedKcal,
+        protein_g: updated.proteinG,
+        carbs_g: updated.carbsG,
+        fat_g: updated.fatG
+      };
+
+      await saveDailyTargetKcal(state.selectedDay, updated.computedKcal);
+      if (state.target.id) {
+        await db
+          .from("user_targets")
+          .update({
+            daily_kcal: updated.computedKcal,
+            protein_g: updated.proteinG,
+            carbs_g: updated.carbsG,
+            fat_g: updated.fatG
+          })
+          .eq("id", state.target.id);
+      }
+
+      renderMacro();
+      const afterMsg = document.getElementById("calc-apply-msg");
+      if (afterMsg) {
+        afterMsg.textContent = profErr
+          ? `Salvato in locale. Obiettivo: ${updated.computedKcal} kcal.`
+          : `Profilo salvato! Impostati ${updated.computedKcal} kcal (P ${updated.proteinG}g · C ${updated.carbsG}g · G ${updated.fatG}g).`;
+      }
+    };
+  }
 }
 
 function renderPlanner() {
