@@ -3,6 +3,7 @@ const SUPABASE_ANON_KEY = "sb_publishable_BUW6AcGy64MurZWGyQeiPw_611HI7ul";
 
 const DAYS = ["Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato", "Domenica"];
 const MEALS = ["Colazione", "Pranzo", "Cena", "Spuntino", "Spuntino Extra"];
+const CATEGORIES = ["Cereali", "Carne", "Pesce", "Latticini", "Legumi", "Frutta", "Verdura", "Altro"];
 
 const msgEl = document.getElementById("auth-msg");
 const emailEl = document.getElementById("auth-email");
@@ -19,6 +20,7 @@ const state = {
   user: null,
   activeTab: "dashboard",
   selectedDay: "Lunedì",
+  foodSearch: "",
   target: { daily_kcal: 2000, protein_g: 160, carbs_g: 200, fat_g: 60 },
   foods: [],
   recipes: [],
@@ -44,7 +46,7 @@ try {
 function entryMacros(item) {
   const grams = Number(item.grams) || 0;
   if (item.source_type === "food") {
-    const f = state.foods.find((x) => x.id === item.source_id);
+    const f = state.foods.find((x) => String(x.id) === String(item.source_id));
     if (!f) return { kcal: 0, p: 0, c: 0, g: 0 };
     const factor = grams / 100;
     return {
@@ -55,13 +57,13 @@ function entryMacros(item) {
     };
   }
   if (item.source_type === "recipe") {
-    const r = state.recipes.find((x) => x.id === item.source_id);
+    const r = state.recipes.find((x) => String(x.id) === String(item.source_id));
     if (!r) return { kcal: 0, p: 0, c: 0, g: 0 };
-    const ings = state.recipeIngredients.filter((x) => x.recipe_id === r.id);
+    const ings = state.recipeIngredients.filter((x) => String(x.recipe_id) === String(r.id));
     const totalGrams = ings.reduce((acc, i) => acc + (Number(i.grams) || 0), 0) || Number(r.total_grams) || 100;
     let totKcal = 0, totP = 0, totC = 0, totG = 0;
     ings.forEach((ing) => {
-      const f = state.foods.find((x) => x.id === ing.food_id);
+      const f = state.foods.find((x) => String(x.id) === String(ing.food_id));
       if (!f) return;
       const fac = (Number(ing.grams) || 0) / 100;
       totKcal += (Number(f.kcal_100g) || 0) * fac;
@@ -101,7 +103,7 @@ async function loadCoreData() {
   const uid = state.user.id;
   const [tRes, fRes, rRes, riRes, pRes] = await Promise.all([
     db.from("user_targets").select("*").eq("user_id", uid).limit(1),
-    db.from("foods_catalog").select("*").eq("user_id", uid),
+    db.from("foods_catalog").select("*").eq("user_id", uid).order("name", { ascending: true }),
     db.from("recipes").select("*").eq("user_id", uid),
     db.from("recipe_ingredients").select("*"),
     db.from("weekly_plan").select("*").eq("user_id", uid)
@@ -264,8 +266,8 @@ function renderPlanner() {
                       .map((it) => {
                         const label =
                           it.source_type === "food"
-                            ? state.foods.find((f) => f.id === it.source_id)?.name || "Alimento"
-                            : state.recipes.find((r) => r.id === it.source_id)?.name || "Ricetta";
+                            ? state.foods.find((f) => String(f.id) === String(it.source_id))?.name || "Alimento"
+                            : state.recipes.find((r) => String(r.id) === String(it.source_id))?.name || "Ricetta";
                         const kcal = Math.round(entryMacros(it).kcal);
                         return `
                           <div class="flex items-center justify-between bg-slate-800/80 rounded-xl px-3 py-2 text-xs">
@@ -335,6 +337,124 @@ function renderPlanner() {
   });
 }
 
+function renderFoods() {
+  const q = state.foodSearch.trim().toLowerCase();
+  const filtered = q
+    ? state.foods.filter(
+        (f) =>
+          (f.name || "").toLowerCase().includes(q) ||
+          (f.category || "").toLowerCase().includes(q)
+      )
+    : state.foods;
+
+  contentEl.innerHTML = `
+    <div class="space-y-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <h2 class="font-bold text-sm">Nuovo Alimento (valori per 100g)</h2>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+          <input id="food-name" type="text" placeholder="Nome (es. Riso basmati)" class="sm:col-span-2 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+          <select id="food-cat" class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white">
+            ${CATEGORIES.map((c) => `<option value="${c}">${c}</option>`).join("")}
+          </select>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+          <input id="food-kcal" type="number" step="any" placeholder="Kcal / 100g" class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+          <input id="food-pro" type="number" step="any" placeholder="Proteine (g)" class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+          <input id="food-carb" type="number" step="any" placeholder="Carboidrati (g)" class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+          <input id="food-fat" type="number" step="any" placeholder="Grassi (g)" class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+        </div>
+        <button id="btn-add-food" type="button" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold">Salva Alimento</button>
+        <p id="food-msg" class="text-xs text-amber-300"></p>
+      </div>
+
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="font-bold text-sm">Catalogo Alimenti (${filtered.length})</h2>
+          <input id="food-search" type="search" value="${state.foodSearch}" placeholder="Cerca alimento..." class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white w-44 sm:w-60" />
+        </div>
+        <div class="space-y-2">
+          ${
+            filtered.length === 0
+              ? `<p class="text-xs text-slate-500">Nessun alimento trovato.</p>`
+              : filtered
+                  .map(
+                    (f) => `
+                  <div class="flex items-center justify-between bg-slate-800/80 rounded-xl px-3 py-2.5 text-xs gap-2">
+                    <div>
+                      <div class="font-semibold text-slate-100">${f.name} <span class="text-slate-400 font-normal">· ${f.category || "Altro"}</span></div>
+                      <div class="text-slate-400">${Math.round(Number(f.kcal_100g) || 0)} kcal · P ${Number(f.protein_100g) || 0}g · C ${Number(f.carbs_100g) || 0}g · G ${Number(f.fat_100g) || 0}g / 100g</div>
+                    </div>
+                    <button data-del-food="${f.id}" type="button" class="text-rose-400 hover:text-rose-300 font-semibold shrink-0">Elimina</button>
+                  </div>
+                `
+                  )
+                  .join("")
+          }
+        </div>
+      </div>
+    </div>
+  `;
+
+  document.getElementById("food-search").oninput = (e) => {
+    state.foodSearch = e.target.value;
+    renderFoods();
+    const inp = document.getElementById("food-search");
+    if (inp) {
+      inp.focus();
+      inp.setSelectionRange(inp.value.length, inp.value.length);
+    }
+  };
+
+  document.getElementById("btn-add-food").onclick = async () => {
+    const fMsg = document.getElementById("food-msg");
+    const name = document.getElementById("food-name").value.trim();
+    const category = document.getElementById("food-cat").value;
+    const kcal_100g = Number(document.getElementById("food-kcal").value) || 0;
+    const protein_100g = Number(document.getElementById("food-pro").value) || 0;
+    const carbs_100g = Number(document.getElementById("food-carb").value) || 0;
+    const fat_100g = Number(document.getElementById("food-fat").value) || 0;
+
+    if (!name) {
+      fMsg.textContent = "Inserisci il nome dell'alimento.";
+      return;
+    }
+
+    fMsg.textContent = "Salvataggio su Supabase...";
+    const { data, error } = await db
+      .from("foods_catalog")
+      .insert({
+        user_id: state.user.id,
+        name,
+        category,
+        kcal_100g,
+        protein_100g,
+        carbs_100g,
+        fat_100g
+      })
+      .select()
+      .single();
+
+    if (error) {
+      fMsg.textContent = "Errore: " + error.message;
+    } else {
+      state.foods.push(data);
+      state.foods.sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+      renderFoods();
+    }
+  };
+
+  document.querySelectorAll("[data-del-food]").forEach((btn) => {
+    btn.onclick = async () => {
+      const id = btn.dataset.delFood;
+      const { error } = await db.from("foods_catalog").delete().eq("id", id);
+      if (!error) {
+        state.foods = state.foods.filter((x) => String(x.id) !== String(id));
+        renderFoods();
+      }
+    };
+  });
+}
+
 function renderPlaceholder(title, desc) {
   contentEl.innerHTML = `
     <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-2">
@@ -356,7 +476,7 @@ function render() {
   else if (state.activeTab === "planner") renderPlanner();
   else if (state.activeTab === "recipes") renderPlaceholder("Ricette", "Prossimo step: gestione ricette e calcolo macro per 100g.");
   else if (state.activeTab === "shopping") renderPlaceholder("Lista Spesa", "Prossimo step: lista spesa categorizzata con check su Supabase.");
-  else if (state.activeTab === "weekly-foods") renderPlaceholder("Alimenti", "Prossimo step: catalogo alimenti con macro per 100g.");
+  else if (state.activeTab === "weekly-foods") renderFoods();
   else if (state.activeTab === "supplements") renderPlaceholder("Integratori", "Prossimo step: integratori giornalieri e registro quotidiano.");
 }
 
