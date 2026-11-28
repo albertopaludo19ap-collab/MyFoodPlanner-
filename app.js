@@ -2,14 +2,15 @@ const SUPABASE_URL = "https://fbuvknnpcqzusddjukgx.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_BUW6AcGy64MurZWGyQeiPw_611HI7ul";
 
 const DAYS = [
-  { key: "Lunedì", short: "Lun" },
-  { key: "Martedì", short: "Mar" },
-  { key: "Mercoledì", short: "Mer" },
-  { key: "Giovedì", short: "Gio" },
-  { key: "Venerdì", short: "Ven" },
-  { key: "Sabato", short: "Sab" },
-  { key: "Domenica", short: "Dom" }
+  { key: "Lunedì", short: "Lun", lower: "lunedì" },
+  { key: "Martedì", short: "Mar", lower: "martedì" },
+  { key: "Mercoledì", short: "Mer", lower: "mercoledì" },
+  { key: "Giovedì", short: "Gio", lower: "giovedì" },
+  { key: "Venerdì", short: "Ven", lower: "venerdì" },
+  { key: "Sabato", short: "Sab", lower: "sabato" },
+  { key: "Domenica", short: "Dom", lower: "domenica" }
 ];
+const ALL_DAY_KEYS = DAYS.map((d) => d.key);
 const MEALS = ["Colazione", "Pranzo", "Cena", "Spuntino", "Spuntino Extra"];
 const CATEGORIES = ["Cereali", "Carne", "Pesce", "Latticini", "Legumi", "Frutta", "Verdura", "Altro"];
 const TIMINGS = ["Mattina", "Pre-workout", "Post-workout", "Pasti", "Sera", "Giornaliero"];
@@ -56,9 +57,18 @@ function getTodayISO() {
   return `${y}-${m}-${d}`;
 }
 
-function getCurrentDayItalian() {
+function getCurrentDayObj() {
   const idx = (new Date().getDay() + 6) % 7;
-  return DAYS[idx]?.key || "Lunedì";
+  return DAYS[idx] || DAYS[0];
+}
+
+function getDayNameForISO(isoDate) {
+  const parts = String(isoDate || "").split("-");
+  if (parts.length !== 3) return getCurrentDayObj().key;
+  const dt = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+  if (Number.isNaN(dt.getTime())) return getCurrentDayObj().key;
+  const idx = (dt.getDay() + 6) % 7;
+  return DAYS[idx]?.key || getCurrentDayObj().key;
 }
 
 function foodIcon(category) {
@@ -68,12 +78,13 @@ function foodIcon(category) {
 const state = {
   user: null,
   activeTab: "dashboard",
-  selectedDay: getCurrentDayItalian(),
+  selectedDay: getCurrentDayObj().key,
   selectedDate: getTodayISO(),
   foodSearch: "",
   shoppingFilter: "",
   shoppingGroupBy: "store",
   draftIngredients: [],
+  draftSupDays: [...ALL_DAY_KEYS],
   target: { daily_kcal: 2000, protein_g: 160, carbs_g: 200, fat_g: 60 },
   foods: [],
   recipes: [],
@@ -81,7 +92,8 @@ const state = {
   weeklyPlan: [],
   shoppingChecks: {},
   supplements: [],
-  dailySupplements: {}
+  dailySupplements: {},
+  supplementShopping: []
 };
 
 function setMsg(text) {
@@ -227,6 +239,15 @@ function buildShoppingItems() {
   return Array.from(map.values()).sort((a, b) => (a.name || "").localeCompare(b.name || ""));
 }
 
+function getScheduledSupplementsForDay(dayName) {
+  return state.supplements.filter((s) => {
+    const days = Array.isArray(s.days_of_week) && s.days_of_week.length > 0
+      ? s.days_of_week
+      : ALL_DAY_KEYS;
+    return days.includes(dayName);
+  });
+}
+
 async function saveTargetsPayload(payload) {
   const cleanPayload = {
     user_id: state.user.id,
@@ -267,7 +288,7 @@ async function loadDailySupplementsForDate(dateStr) {
 
 async function loadCoreData() {
   const uid = state.user.id;
-  const [tRes, fRes, rRes, riRes, pRes, scRes, sRes, dsRes] = await Promise.all([
+  const [tRes, fRes, rRes, riRes, pRes, scRes, sRes, dsRes, ssRes] = await Promise.all([
     db.from("user_targets").select("*").eq("user_id", uid).limit(1),
     db.from("foods_catalog").select("*").eq("user_id", uid).order("name", { ascending: true }),
     db.from("recipes").select("*").eq("user_id", uid).order("name", { ascending: true }),
@@ -275,7 +296,8 @@ async function loadCoreData() {
     db.from("weekly_plan").select("*").eq("user_id", uid),
     db.from("shopping_checks").select("*").eq("user_id", uid),
     db.from("supplements").select("*").eq("user_id", uid).order("created_at", { ascending: true }),
-    db.from("daily_supplements").select("*").eq("user_id", uid).eq("log_date", state.selectedDate)
+    db.from("daily_supplements").select("*").eq("user_id", uid).eq("log_date", state.selectedDate),
+    db.from("supplement_shopping").select("*").eq("user_id", uid).order("created_at", { ascending: true })
   ]);
 
   if (!tRes.error && tRes.data && tRes.data.length > 0) {
@@ -299,7 +321,11 @@ async function loadCoreData() {
   state.recipes = rRes.data || [];
   state.recipeIngredients = riRes.data || [];
   state.weeklyPlan = pRes.data || [];
-  state.supplements = sRes.data || [];
+  state.supplements = (sRes.data || []).map((s) => ({
+    ...s,
+    days_of_week: Array.isArray(s.days_of_week) && s.days_of_week.length > 0 ? s.days_of_week : [...ALL_DAY_KEYS]
+  }));
+  state.supplementShopping = ssRes.error ? [] : (ssRes.data || []);
 
   const checkMap = {};
   (scRes.data || []).forEach((row) => {
@@ -317,139 +343,76 @@ async function loadCoreData() {
 }
 
 function renderDashboard() {
-  const dayItems = state.weeklyPlan.filter((x) => x.day_of_week === state.selectedDay);
-  const daySum = sumMacros(dayItems);
-  const weekSum = sumMacros(state.weeklyPlan);
-  const tKcal = Number(state.target.daily_kcal) || 2000;
-  const weekTarget = tKcal * 7;
-  const dayPct = Math.min(100, Math.round((daySum.kcal / (tKcal || 1)) * 100));
+  const todayObj = getCurrentDayObj();
+  const todayMeals = state.weeklyPlan.filter((x) => x.day_of_week === todayObj.key);
+  const todaySum = sumMacros(todayMeals);
 
   const shopItems = buildShoppingItems();
   const shopChecked = shopItems.filter((it) => Boolean(state.shoppingChecks[it.key])).length;
-  const supTaken = state.supplements.filter((s) => Boolean(state.dailySupplements[String(s.id)])).length;
+  const supShopChecked = state.supplementShopping.filter((x) => Boolean(x.checked)).length;
+
+  const scheduledToday = getScheduledSupplementsForDay(todayObj.key);
+  const supTakenToday = scheduledToday.filter((s) => Boolean(state.dailySupplements[String(s.id)])).length;
 
   contentEl.innerHTML = `
     <div class="space-y-4">
-      <div class="bg-white border border-[#e7e2da] rounded-2xl p-5 space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="bg-white border border-[#e7e2da] rounded-2xl p-5 space-y-3.5">
+        <div class="flex items-start justify-between gap-3">
           <div>
-            <p class="text-xs font-semibold uppercase tracking-wide text-[#7d5715]">Recap Giorno · ${state.selectedDay}</p>
-            <div class="flex items-baseline gap-2 mt-0.5">
-              <span class="font-editorial text-3xl font-bold text-[#1f1d1a]">${Math.round(daySum.kcal)}</span>
-              <span class="text-sm text-[#6b655c]">kcal pianificate</span>
-            </div>
+            <p class="text-xs font-semibold uppercase tracking-wide text-[#7d5715]">Pasti del giorno</p>
+            <h2 class="font-editorial text-2xl sm:text-3xl font-bold text-[#1f1d1a] mt-1 leading-snug">
+              Ehi, oggi è ${todayObj.lower}, hai già preparato i tuoi pasti?
+            </h2>
           </div>
-          <div class="text-right text-xs text-[#6b655c]">
-            <div>Settimana: <strong class="text-[#1f1d1a]">${Math.round(weekSum.kcal)}</strong> / ${Math.round(weekTarget)} kcal</div>
-            <div class="mt-0.5">${dayPct}% del target giornaliero</div>
-          </div>
+          <span class="px-3 py-1 rounded-xl bg-[#f7efe0] text-[#7d5715] text-xs font-bold shrink-0">${Math.round(todaySum.kcal)} kcal</span>
         </div>
-
-        <div class="w-full h-2.5 bg-[#f0ece4] rounded-full overflow-hidden">
-          <div class="h-full bg-[#a97824] transition-all" style="width: ${dayPct}%"></div>
-        </div>
-
-        <div class="grid grid-cols-3 gap-2.5 pt-1 text-xs">
-          <div class="bg-[#fbfaf8] border border-[#ece6dc] rounded-xl p-3">
-            <div class="text-[#6b655c]">Proteine</div>
-            <div class="font-bold text-sm text-[#1f1d1a] mt-0.5">${Math.round(daySum.p)}g <span class="font-normal text-[#8e877d]">/ ${state.target.protein_g ?? 160}g</span></div>
-          </div>
-          <div class="bg-[#fbfaf8] border border-[#ece6dc] rounded-xl p-3">
-            <div class="text-[#6b655c]">Carboidrati</div>
-            <div class="font-bold text-sm text-[#1f1d1a] mt-0.5">${Math.round(daySum.c)}g <span class="font-normal text-[#8e877d]">/ ${state.target.carbs_g ?? 200}g</span></div>
-          </div>
-          <div class="bg-[#fbfaf8] border border-[#ece6dc] rounded-xl p-3">
-            <div class="text-[#6b655c]">Grassi</div>
-            <div class="font-bold text-sm text-[#1f1d1a] mt-0.5">${Math.round(daySum.g)}g <span class="font-normal text-[#8e877d]">/ ${state.target.fat_g ?? 60}g</span></div>
-          </div>
+        <p class="text-xs text-[#6b655c]">
+          Oggi (${todayObj.key}) hai <strong>${todayMeals.length}</strong> ${todayMeals.length === 1 ? "voce pianificata" : "voci pianificate"} · P ${Math.round(todaySum.p)}g · C ${Math.round(todaySum.c)}g · G ${Math.round(todaySum.g)}g.
+        </p>
+        <div class="flex flex-wrap gap-2 pt-0.5">
+          <button data-jump-day="${todayObj.key}" type="button" class="px-4 py-2 rounded-xl bg-[#b35329] hover:bg-[#9c4620] text-white text-xs font-semibold transition">Vai al Piano di ${todayObj.key}</button>
+          <button data-jump="macro" type="button" class="px-4 py-2 rounded-xl bg-[#f3ede0] hover:bg-[#e8dfc9] text-[#5e4b25] text-xs font-semibold transition">Vedi Macro</button>
         </div>
       </div>
 
       <div class="bg-white border border-[#e7e2da] rounded-2xl p-5 space-y-3">
         <div class="flex items-center justify-between gap-2">
-          <h2 class="font-editorial text-2xl font-bold text-[#1f1d1a]">Recap Settimana</h2>
-          <span class="text-xs text-[#6b655c]">Tocca un giorno per aprirlo nel Piano</span>
+          <h2 class="font-editorial text-2xl font-bold text-[#4f7748]">Hai da aggiungere qualcosa alla tua spesa?</h2>
+          <span class="px-2.5 py-1 rounded-lg bg-[#e8f0e6] text-[#3c5e36] text-xs font-semibold shrink-0">${shopChecked} / ${shopItems.length}</span>
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          ${DAYS.map((d) => {
-            const items = state.weeklyPlan.filter((x) => x.day_of_week === d.key);
-            const s = sumMacros(items);
-            const k = Math.round(s.kcal);
-            const p = Math.min(100, Math.round((k / (tKcal || 1)) * 100));
-            const isSel = d.key === state.selectedDay;
-            return `
-              <button data-open-day="${d.key}" type="button" class="text-left p-3.5 rounded-xl border transition space-y-2 ${
-                isSel
-                  ? "bg-[#fbf7ef] border-[#d6b77c]"
-                  : "bg-[#fbfaf8] border-[#ece6dc] hover:bg-[#f4efe8]"
-              }">
-                <div class="flex items-center justify-between gap-2">
-                  <span class="font-semibold text-sm text-[#1f1d1a]">${d.key}</span>
-                  <span class="text-xs font-bold text-[#7d5715]">${k} / ${tKcal} kcal</span>
-                </div>
-                <div class="w-full h-1.5 bg-[#ece6dc] rounded-full overflow-hidden">
-                  <div class="h-full bg-[#a97824]" style="width: ${p}%"></div>
-                </div>
-                <div class="flex items-center justify-between text-[11px] text-[#6b655c]">
-                  <span>P ${Math.round(s.p)}g · C ${Math.round(s.c)}g · G ${Math.round(s.g)}g</span>
-                  <span>${items.length} ${items.length === 1 ? "voce" : "voci"}</span>
-                </div>
-              </button>
-            `;
-          }).join("")}
+        <p class="text-xs text-[#6b655c]">
+          Lista alimenti settimanale: <strong>${Math.max(0, shopItems.length - shopChecked)}</strong> da spuntare · Lista integratori: <strong>${Math.max(0, state.supplementShopping.length - supShopChecked)}</strong> da acquistare.
+        </p>
+        <div class="flex flex-wrap gap-2">
+          <button data-jump="shopping" type="button" class="px-4 py-2 rounded-xl bg-[#4f7748] hover:bg-[#3e6038] text-white text-xs font-semibold transition">Apri Lista Spesa</button>
+          <button data-jump="supplements" type="button" class="px-4 py-2 rounded-xl bg-[#e5eff1] hover:bg-[#d6e6e9] text-[#2c555c] text-xs font-semibold transition">Spesa Integratori</button>
         </div>
       </div>
 
       <div class="bg-white border border-[#e7e2da] rounded-2xl p-5 space-y-3">
-        <h2 class="font-editorial text-xl font-bold text-[#1f1d1a]">Obiettivi Giornalieri</h2>
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
-          <label class="bg-[#fbfaf8] border border-[#e7e2da] p-3 rounded-xl">
-            <span class="text-[#6b655c] block">Obiettivo Kcal</span>
-            <input id="inp-target-kcal" type="number" value="${state.target.daily_kcal ?? 2000}" class="mt-1 w-full bg-white border border-[#dfd8ce] rounded-lg px-2.5 py-1.5 text-[#1f1d1a] font-semibold" />
-          </label>
-          <label class="bg-[#fbfaf8] border border-[#e7e2da] p-3 rounded-xl">
-            <span class="text-[#6b655c] block">Proteine (g)</span>
-            <input id="inp-target-p" type="number" value="${state.target.protein_g ?? 160}" class="mt-1 w-full bg-white border border-[#dfd8ce] rounded-lg px-2.5 py-1.5 text-[#1f1d1a] font-semibold" />
-          </label>
-          <label class="bg-[#fbfaf8] border border-[#e7e2da] p-3 rounded-xl">
-            <span class="text-[#6b655c] block">Carboidrati (g)</span>
-            <input id="inp-target-c" type="number" value="${state.target.carbs_g ?? 200}" class="mt-1 w-full bg-white border border-[#dfd8ce] rounded-lg px-2.5 py-1.5 text-[#1f1d1a] font-semibold" />
-          </label>
-          <label class="bg-[#fbfaf8] border border-[#e7e2da] p-3 rounded-xl">
-            <span class="text-[#6b655c] block">Grassi (g)</span>
-            <input id="inp-target-g" type="number" value="${state.target.fat_g ?? 60}" class="mt-1 w-full bg-white border border-[#dfd8ce] rounded-lg px-2.5 py-1.5 text-[#1f1d1a] font-semibold" />
-          </label>
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="font-editorial text-2xl font-bold text-[#3f727a]">Hai assunto gli integratori previsti?</h2>
+          <span class="px-2.5 py-1 rounded-lg bg-[#e5eff1] text-[#2c555c] text-xs font-semibold shrink-0">${supTakenToday} / ${scheduledToday.length}</span>
         </div>
-        <button id="btn-save-targets" type="button" class="px-4 py-2 rounded-xl bg-[#a97824] hover:bg-[#91651b] text-white text-xs font-semibold transition">Salva Obiettivi</button>
-        <p id="target-feedback" class="text-xs text-[#4f7748] font-medium"></p>
-      </div>
-
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div class="bg-white border border-[#e7e2da] rounded-2xl p-4 flex items-center justify-between gap-3">
-          <div>
-            <div class="text-xs font-semibold text-[#3c5e36]">Lista Spesa</div>
-            <div class="font-editorial text-xl font-bold text-[#1f1d1a]">${shopChecked} / ${shopItems.length} spuntati</div>
-          </div>
-          <button data-jump="shopping" type="button" class="px-3.5 py-2 rounded-xl bg-[#e8f0e6] hover:bg-[#dce8da] text-[#3c5e36] text-xs font-semibold transition shrink-0">Apri Spesa</button>
-        </div>
-        <div class="bg-white border border-[#e7e2da] rounded-2xl p-4 flex items-center justify-between gap-3">
-          <div>
-            <div class="text-xs font-semibold text-[#2c555c]">Integratori (${state.selectedDate})</div>
-            <div class="font-editorial text-xl font-bold text-[#1f1d1a]">${supTaken} / ${state.supplements.length} assunti</div>
-          </div>
-          <button data-jump="supplements" type="button" class="px-3.5 py-2 rounded-xl bg-[#e5eff1] hover:bg-[#d6e6e9] text-[#2c555c] text-xs font-semibold transition shrink-0">Apri Integratori</button>
-        </div>
+        ${
+          scheduledToday.length === 0
+            ? `<p class="text-xs text-[#6b655c]">Nessun integratore previsto per ${todayObj.lower}.</p>`
+            : `<div class="space-y-1.5">
+                ${scheduledToday.map((s) => {
+                  const taken = Boolean(state.dailySupplements[String(s.id)]);
+                  return `
+                    <div class="flex items-center justify-between bg-[#fbfaf8] border border-[#ece6dc] rounded-xl px-3.5 py-2 text-xs">
+                      <span class="${taken ? "line-through text-[#9a9389]" : "font-semibold text-[#1f1d1a]"}">${s.name} ${s.dosage ? `· ${s.dosage}` : ""}</span>
+                      <span class="text-[11px] font-semibold ${taken ? "text-[#4f7748]" : "text-[#7d5715]"}">${taken ? "Assunto" : (s.timing || "Previsto")}</span>
+                    </div>
+                  `;
+                }).join("")}
+              </div>`
+        }
+        <button data-jump="supplements" type="button" class="px-4 py-2 rounded-xl bg-[#3f727a] hover:bg-[#325d64] text-white text-xs font-semibold transition">Gestisci Integratori</button>
       </div>
     </div>
   `;
-
-  document.querySelectorAll("[data-open-day]").forEach((btn) => {
-    btn.onclick = () => {
-      state.selectedDay = btn.dataset.openDay;
-      state.activeTab = "planner";
-      render();
-    };
-  });
 
   document.querySelectorAll("[data-jump]").forEach((btn) => {
     btn.onclick = () => {
@@ -458,23 +421,13 @@ function renderDashboard() {
     };
   });
 
-  document.getElementById("btn-save-targets").onclick = async () => {
-    const fb = document.getElementById("target-feedback");
-    fb.textContent = "Salvataggio...";
-    const res = await saveTargetsPayload({
-      daily_kcal: document.getElementById("inp-target-kcal").value,
-      protein_g: document.getElementById("inp-target-p").value,
-      carbs_g: document.getElementById("inp-target-c").value,
-      fat_g: document.getElementById("inp-target-g").value
-    });
-    if (res.error) {
-      fb.textContent = "Errore: " + res.error.message;
-    } else {
-      renderDashboard();
-      const fbAfter = document.getElementById("target-feedback");
-      if (fbAfter) fbAfter.textContent = "Obiettivi salvati.";
-    }
-  };
+  document.querySelectorAll("[data-jump-day]").forEach((btn) => {
+    btn.onclick = () => {
+      state.selectedDay = btn.dataset.jumpDay;
+      state.activeTab = "planner";
+      render();
+    };
+  });
 }
 
 function renderMacro() {
@@ -487,41 +440,45 @@ function renderMacro() {
   const tC = Number(state.target.carbs_g) || 200;
   const tG = Number(state.target.fat_g) || 60;
 
-  const macroRows = [
-    { label: "Calorie", dayVal: Math.round(daySum.kcal), targetVal: tKcal, weekVal: Math.round(weekSum.kcal), weekTarget: tKcal * 7, unit: " kcal" },
-    { label: "Proteine", dayVal: Math.round(daySum.p), targetVal: tP, weekVal: Math.round(weekSum.p), weekTarget: tP * 7, unit: "g" },
-    { label: "Carboidrati", dayVal: Math.round(daySum.c), targetVal: tC, weekVal: Math.round(weekSum.c), weekTarget: tC * 7, unit: "g" },
-    { label: "Grassi", dayVal: Math.round(daySum.g), targetVal: tG, weekVal: Math.round(weekSum.g), weekTarget: tG * 7, unit: "g" }
+  const macros = [
+    { label: "Calorie", day: Math.round(daySum.kcal), target: tKcal, week: Math.round(weekSum.kcal), weekTarget: tKcal * 7, unit: " kcal" },
+    { label: "Proteine", day: Math.round(daySum.p), target: tP, week: Math.round(weekSum.p), weekTarget: tP * 7, unit: "g" },
+    { label: "Carboidrati", day: Math.round(daySum.c), target: tC, week: Math.round(weekSum.c), weekTarget: tC * 7, unit: "g" },
+    { label: "Grassi", day: Math.round(daySum.g), target: tG, week: Math.round(weekSum.g), weekTarget: tG * 7, unit: "g" }
   ];
 
   contentEl.innerHTML = `
-    <div class="bg-white border border-[#e7e2da] rounded-2xl p-5 space-y-4">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 class="font-editorial text-2xl font-bold text-[#5e4b25]">Macro · ${state.selectedDay}</h2>
-          <p class="text-xs text-[#6b655c]">Riepilogo giornaliero e settimanale rispetto agli obiettivi in Dashboard</p>
+    <div class="space-y-4">
+      <div class="bg-white border border-[#e7e2da] rounded-2xl p-5 space-y-3.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="font-editorial text-2xl font-bold text-[#5e4b25]">Recap Giornata · ${state.selectedDay}</h2>
+          <select id="macro-day-select" class="bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3 py-1.5 text-xs font-semibold text-[#1f1d1a]">
+            ${DAYS.map((d) => `<option value="${d.key}" ${d.key === state.selectedDay ? "selected" : ""}>${d.key}</option>`).join("")}
+          </select>
         </div>
-        <select id="macro-day-select" class="bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3 py-1.5 text-xs font-semibold text-[#1f1d1a]">
-          ${DAYS.map((d) => `<option value="${d.key}" ${d.key === state.selectedDay ? "selected" : ""}>${d.key}</option>`).join("")}
-        </select>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+          ${macros.map((m) => `
+            <div class="bg-[#fbfaf8] border border-[#ece6dc] rounded-xl p-3 space-y-1">
+              <div class="text-[#6b655c]">${m.label}</div>
+              <div class="font-bold text-base text-[#1f1d1a]">${m.day}${m.unit}</div>
+              <div class="text-[11px] text-[#7a746b]">Target: ${m.target}${m.unit}</div>
+            </div>
+          `).join("")}
+        </div>
       </div>
 
-      <div class="space-y-3">
-        ${macroRows.map((r) => {
-          const pct = Math.min(100, Math.round((r.dayVal / (r.targetVal || 1)) * 100));
-          return `
-            <div class="bg-[#fbfaf8] border border-[#ece6dc] rounded-xl p-3.5 space-y-2 text-xs">
-              <div class="flex items-center justify-between">
-                <span class="font-bold text-sm text-[#1f1d1a]">${r.label}</span>
-                <span class="font-semibold text-[#5e4b25]">${r.dayVal}${r.unit} / ${r.targetVal}${r.unit} (${pct}%)</span>
-              </div>
-              <div class="w-full h-2 bg-[#e8e2d7] rounded-full overflow-hidden">
-                <div class="h-full bg-[#7c6538]" style="width: ${pct}%"></div>
-              </div>
-              <div class="text-[#6b655c]">Totale settimana: <strong>${r.weekVal}${r.unit}</strong> / ${r.weekTarget}${r.unit}</div>
+      <div class="bg-white border border-[#e7e2da] rounded-2xl p-5 space-y-3.5">
+        <h2 class="font-editorial text-2xl font-bold text-[#5e4b25]">Recap Settimana</h2>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+          ${macros.map((m) => `
+            <div class="bg-[#fbfaf8] border border-[#ece6dc] rounded-xl p-3 space-y-1">
+              <div class="text-[#6b655c]">${m.label} (7 gg)</div>
+              <div class="font-bold text-base text-[#1f1d1a]">${m.week}${m.unit}</div>
+              <div class="text-[11px] text-[#7a746b]">Target: ${m.weekTarget}${m.unit}</div>
             </div>
-          `;
-        }).join("")}
+          `).join("")}
+        </div>
       </div>
     </div>
   `;
@@ -1211,7 +1168,10 @@ function renderFoods() {
 }
 
 function renderSupplements() {
-  const takenCount = state.supplements.filter((s) => Boolean(state.dailySupplements[String(s.id)])).length;
+  const dateDayName = getDayNameForISO(state.selectedDate);
+  const scheduledForDate = getScheduledSupplementsForDay(dateDayName);
+  const takenCount = scheduledForDate.filter((s) => Boolean(state.dailySupplements[String(s.id)])).length;
+  const supShopChecked = state.supplementShopping.filter((x) => Boolean(x.checked)).length;
 
   contentEl.innerHTML = `
     <div class="space-y-4">
@@ -1224,15 +1184,39 @@ function renderSupplements() {
             ${TIMINGS.map((t) => `<option value="${t}">${t}</option>`).join("")}
           </select>
         </div>
+
+        <div class="space-y-2 pt-1">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span class="font-semibold text-[#2c555c]">Giorni di assunzione</span>
+            <div class="flex gap-1.5">
+              <button data-preset-days="all" type="button" class="px-2.5 py-1 rounded-lg bg-[#e5eff1] text-[#2c555c] font-semibold">Tutti</button>
+              <button data-preset-days="weekdays" type="button" class="px-2.5 py-1 rounded-lg bg-[#e5eff1] text-[#2c555c] font-semibold">Lun–Ven</button>
+              <button data-preset-days="weekend" type="button" class="px-2.5 py-1 rounded-lg bg-[#e5eff1] text-[#2c555c] font-semibold">Weekend</button>
+            </div>
+          </div>
+          <div class="grid grid-cols-7 gap-1.5">
+            ${DAYS.map((d) => {
+              const active = state.draftSupDays.includes(d.key);
+              return `
+                <button data-draft-day="${d.key}" type="button" class="py-1.5 rounded-xl text-xs font-semibold border transition ${
+                  active
+                    ? "bg-[#3f727a] text-white border-[#3f727a]"
+                    : "bg-[#fbfaf8] text-[#6b655c] border-[#e2dbd0]"
+                }">${d.short}</button>
+              `;
+            }).join("")}
+          </div>
+        </div>
+
         <button id="btn-add-sup" type="button" class="px-4 py-2 rounded-xl bg-[#3f727a] hover:bg-[#325d64] text-white text-xs font-semibold transition">Salva Integratore</button>
         <p id="sup-msg" class="text-xs text-[#b35329]"></p>
       </div>
 
       <div class="bg-white border border-[#e7e2da] rounded-2xl p-5 space-y-3">
-        <div class="flex items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 class="font-editorial text-xl font-bold text-[#1f1d1a]">Registro Giornaliero (${takenCount} / ${state.supplements.length})</h2>
-            <p class="text-xs text-[#6b655c]">Spunta gli integratori assunti nella data selezionata</p>
+            <h2 class="font-editorial text-xl font-bold text-[#1f1d1a]">Registro Giornaliero (${takenCount} / ${scheduledForDate.length})</h2>
+            <p class="text-xs text-[#6b655c]">Previsti per ${dateDayName} · Spunta l'assunzione del giorno</p>
           </div>
           <input id="sup-date" type="date" value="${state.selectedDate}" class="bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3 py-1.5 text-xs text-[#1f1d1a]" />
         </div>
@@ -1244,17 +1228,36 @@ function renderSupplements() {
               : state.supplements
                   .map((s) => {
                     const idStr = String(s.id);
+                    const days = Array.isArray(s.days_of_week) && s.days_of_week.length > 0 ? s.days_of_week : ALL_DAY_KEYS;
+                    const isScheduled = days.includes(dateDayName);
                     const isTaken = Boolean(state.dailySupplements[idStr]);
+                    const daysLabel = days.length === 7
+                      ? "Tutti i giorni"
+                      : days.map((dk) => DAYS.find((x) => x.key === dk)?.short || dk).join(", ");
                     return `
-                      <div class="flex items-center justify-between bg-[#fbfaf8] border border-[#ece6dc] rounded-xl px-3.5 py-2.5 text-xs gap-2">
-                        <label class="flex items-center gap-2.5 cursor-pointer select-none flex-1">
-                          <input data-sup-check="${idStr}" type="checkbox" ${isTaken ? "checked" : ""} class="w-4 h-4 accent-[#3f727a] rounded" />
-                          <div>
-                            <div class="${isTaken ? "line-through text-[#9a9389]" : "font-semibold text-sm text-[#1f1d1a]"}">${s.name}</div>
-                            <div class="text-[#6b655c]">${s.dosage || "Dose libera"} · ${s.timing || "Giornaliero"}</div>
-                          </div>
-                        </label>
-                        <button data-del-sup="${idStr}" type="button" class="text-[#b35329] hover:underline font-semibold shrink-0">Elimina</button>
+                      <div class="bg-[#fbfaf8] border border-[#ece6dc] rounded-xl p-3 space-y-2 text-xs ${isScheduled ? "" : "opacity-65"}">
+                        <div class="flex items-center justify-between gap-2">
+                          <label class="flex items-center gap-2.5 cursor-pointer select-none flex-1">
+                            <input data-sup-check="${idStr}" type="checkbox" ${isTaken ? "checked" : ""} class="w-4 h-4 accent-[#3f727a] rounded shrink-0" />
+                            <div>
+                              <div class="${isTaken ? "line-through text-[#9a9389]" : "font-semibold text-sm text-[#1f1d1a]"}">${s.name}</div>
+                              <div class="text-[#6b655c]">${s.dosage || "Dose libera"} · ${s.timing || "Giornaliero"} · <strong>${daysLabel}</strong></div>
+                            </div>
+                          </label>
+                          <button data-del-sup="${idStr}" type="button" class="text-[#b35329] hover:underline font-semibold shrink-0">Elimina</button>
+                        </div>
+                        <div class="grid grid-cols-7 gap-1 pt-0.5">
+                          ${DAYS.map((d) => {
+                            const on = days.includes(d.key);
+                            return `
+                              <button data-toggle-sup-day="${idStr}" data-day-val="${d.key}" type="button" class="py-1 rounded-lg text-[11px] font-semibold border transition ${
+                                on
+                                  ? "bg-[#e5eff1] text-[#2c555c] border-[#b7d2d7]"
+                                  : "bg-white text-[#9a9389] border-[#ece6dc]"
+                              }">${d.short}</button>
+                            `;
+                          }).join("")}
+                        </div>
                       </div>
                     `;
                   })
@@ -1262,8 +1265,83 @@ function renderSupplements() {
           }
         </div>
       </div>
+
+      <div class="bg-white border border-[#e7e2da] rounded-2xl p-5 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="font-editorial text-xl font-bold text-[#3f727a]">Lista Spesa Integratori</h2>
+            <p class="text-xs text-[#6b655c]">Spuntati: ${supShopChecked} / ${state.supplementShopping.length}</p>
+          </div>
+          <button id="btn-reset-sup-shop" type="button" class="px-3 py-1.5 rounded-xl bg-[#e5eff1] hover:bg-[#d6e6e9] text-[#2c555c] text-xs font-semibold shrink-0">Reset Spunte</button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+          <input id="sup-shop-name" type="text" placeholder="Integratore da comprare (es. Omega 3)" class="sm:col-span-2 bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3.5 py-2 text-sm text-[#1f1d1a]" />
+          <div class="flex gap-2">
+            <input id="sup-shop-qty" type="text" placeholder="Formato / q.tà" class="w-full bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3 py-2 text-sm text-[#1f1d1a]" />
+            <button id="btn-add-sup-shop" type="button" class="px-3.5 py-2 rounded-xl bg-[#3f727a] hover:bg-[#325d64] text-white font-semibold shrink-0">+ Aggiungi</button>
+          </div>
+        </div>
+        <p id="sup-shop-msg" class="text-xs text-[#b35329]"></p>
+
+        <div class="space-y-1.5">
+          ${
+            state.supplementShopping.length === 0
+              ? `<p class="text-sm text-[#7a746b]">Nessun integratore nella lista spesa dedicata.</p>`
+              : state.supplementShopping.map((item) => {
+                  const done = Boolean(item.checked);
+                  return `
+                    <div class="flex items-center justify-between bg-[#fbfaf8] border border-[#ece6dc] rounded-xl px-3.5 py-2.5 text-xs gap-2">
+                      <label class="flex items-center gap-2.5 cursor-pointer select-none flex-1">
+                        <input data-sup-shop-check="${item.id}" type="checkbox" ${done ? "checked" : ""} class="w-4 h-4 accent-[#3f727a] rounded shrink-0" />
+                        <span class="${done ? "line-through text-[#9a9389]" : "font-semibold text-sm text-[#1f1d1a]"}">${item.name}</span>
+                        ${item.quantity_note ? `<span class="text-[#6b655c]">· ${item.quantity_note}</span>` : ""}
+                      </label>
+                      <button data-del-sup-shop="${item.id}" type="button" class="text-[#b35329] hover:underline font-semibold shrink-0">Elimina</button>
+                    </div>
+                  `;
+                }).join("")
+          }
+        </div>
+      </div>
     </div>
   `;
+
+  document.querySelectorAll("[data-draft-day]").forEach((btn) => {
+    btn.onclick = () => {
+      const dk = btn.dataset.draftDay;
+      const savedName = document.getElementById("sup-name")?.value || "";
+      const savedDosage = document.getElementById("sup-dosage")?.value || "";
+      const savedTiming = document.getElementById("sup-timing")?.value || "Mattina";
+      if (state.draftSupDays.includes(dk)) {
+        if (state.draftSupDays.length > 1) {
+          state.draftSupDays = state.draftSupDays.filter((x) => x !== dk);
+        }
+      } else {
+        state.draftSupDays.push(dk);
+      }
+      renderSupplements();
+      if (document.getElementById("sup-name")) document.getElementById("sup-name").value = savedName;
+      if (document.getElementById("sup-dosage")) document.getElementById("sup-dosage").value = savedDosage;
+      if (document.getElementById("sup-timing")) document.getElementById("sup-timing").value = savedTiming;
+    };
+  });
+
+  document.querySelectorAll("[data-preset-days]").forEach((btn) => {
+    btn.onclick = () => {
+      const mode = btn.dataset.presetDays;
+      const savedName = document.getElementById("sup-name")?.value || "";
+      const savedDosage = document.getElementById("sup-dosage")?.value || "";
+      const savedTiming = document.getElementById("sup-timing")?.value || "Mattina";
+      if (mode === "weekdays") state.draftSupDays = ["Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì"];
+      else if (mode === "weekend") state.draftSupDays = ["Sabato", "Domenica"];
+      else state.draftSupDays = [...ALL_DAY_KEYS];
+      renderSupplements();
+      if (document.getElementById("sup-name")) document.getElementById("sup-name").value = savedName;
+      if (document.getElementById("sup-dosage")) document.getElementById("sup-dosage").value = savedDosage;
+      if (document.getElementById("sup-timing")) document.getElementById("sup-timing").value = savedTiming;
+    };
+  });
 
   document.getElementById("sup-date").onchange = async (e) => {
     const val = e.target.value;
@@ -1282,6 +1360,8 @@ function renderSupplements() {
       sMsg.textContent = "Inserisci il nome dell'integratore.";
       return;
     }
+    const chosenDays = ALL_DAY_KEYS.filter((d) => state.draftSupDays.includes(d));
+    const finalDays = chosenDays.length > 0 ? chosenDays : [...ALL_DAY_KEYS];
     sMsg.textContent = "Salvataggio su Supabase...";
     const { data, error } = await db
       .from("supplements")
@@ -1289,17 +1369,44 @@ function renderSupplements() {
         user_id: state.user.id,
         name,
         dosage,
-        timing
+        timing,
+        days_of_week: finalDays
       })
       .select()
       .single();
     if (error) {
       sMsg.textContent = "Errore: " + error.message;
     } else {
-      state.supplements.push(data);
+      state.supplements.push({
+        ...data,
+        days_of_week: Array.isArray(data.days_of_week) && data.days_of_week.length > 0 ? data.days_of_week : finalDays
+      });
+      state.draftSupDays = [...ALL_DAY_KEYS];
       renderSupplements();
     }
   };
+
+  document.querySelectorAll("[data-toggle-sup-day]").forEach((btn) => {
+    btn.onclick = async () => {
+      const supId = btn.dataset.toggleSupDay;
+      const dayVal = btn.dataset.dayVal;
+      const supObj = state.supplements.find((x) => String(x.id) === String(supId));
+      if (!supObj) return;
+      const currDays = Array.isArray(supObj.days_of_week) && supObj.days_of_week.length > 0
+        ? [...supObj.days_of_week]
+        : [...ALL_DAY_KEYS];
+      let nextDays;
+      if (currDays.includes(dayVal)) {
+        if (currDays.length <= 1) return;
+        nextDays = currDays.filter((x) => x !== dayVal);
+      } else {
+        nextDays = ALL_DAY_KEYS.filter((k) => currDays.includes(k) || k === dayVal);
+      }
+      supObj.days_of_week = nextDays;
+      renderSupplements();
+      await db.from("supplements").update({ days_of_week: nextDays }).eq("id", supId);
+    };
+  });
 
   document.querySelectorAll("[data-sup-check]").forEach((cb) => {
     cb.onchange = async () => {
@@ -1339,6 +1446,61 @@ function renderSupplements() {
       }
     };
   });
+
+  document.getElementById("btn-add-sup-shop").onclick = async () => {
+    const ssMsg = document.getElementById("sup-shop-msg");
+    const name = document.getElementById("sup-shop-name").value.trim();
+    const quantity_note = document.getElementById("sup-shop-qty").value.trim();
+    if (!name) {
+      ssMsg.textContent = "Inserisci il nome dell'integratore da acquistare.";
+      return;
+    }
+    ssMsg.textContent = "Salvataggio...";
+    const { data, error } = await db
+      .from("supplement_shopping")
+      .insert({
+        user_id: state.user.id,
+        name,
+        quantity_note,
+        checked: false
+      })
+      .select()
+      .single();
+    if (error) {
+      ssMsg.textContent = "Errore: " + error.message;
+    } else {
+      state.supplementShopping.push(data);
+      renderSupplements();
+    }
+  };
+
+  document.querySelectorAll("[data-sup-shop-check]").forEach((cb) => {
+    cb.onchange = async () => {
+      const id = cb.dataset.supShopCheck;
+      const checked = cb.checked;
+      const target = state.supplementShopping.find((x) => String(x.id) === String(id));
+      if (target) target.checked = checked;
+      renderSupplements();
+      await db.from("supplement_shopping").update({ checked }).eq("id", id);
+    };
+  });
+
+  document.querySelectorAll("[data-del-sup-shop]").forEach((btn) => {
+    btn.onclick = async () => {
+      const id = btn.dataset.delSupShop;
+      const { error } = await db.from("supplement_shopping").delete().eq("id", id);
+      if (!error) {
+        state.supplementShopping = state.supplementShopping.filter((x) => String(x.id) !== String(id));
+        renderSupplements();
+      }
+    };
+  });
+
+  document.getElementById("btn-reset-sup-shop").onclick = async () => {
+    state.supplementShopping.forEach((x) => { x.checked = false; });
+    renderSupplements();
+    await db.from("supplement_shopping").update({ checked: false }).eq("user_id", state.user.id);
+  };
 }
 
 function render() {
