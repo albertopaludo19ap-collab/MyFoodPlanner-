@@ -9,7 +9,7 @@ const CATEGORIES = [
   { name: "Latticini", icon: "🧀" },
   { name: "Legumi", icon: "🫘" },
   { name: "Cereali", icon: "🌾" },
-  { name: "Carne", icon: "🥩" },
+  { name: "Carne", icon: "🥩"},
   { name: "Pesce", icon: "🐟" },
   { name: "Frutta", icon: "🍎" },
   { name: "Verdura", icon: "🥦" },
