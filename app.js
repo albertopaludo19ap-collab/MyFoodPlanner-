@@ -86,6 +86,7 @@ const state = {
   draftIngredients: [],
   draftSupDays: [...ALL_DAY_KEYS],
   target: { daily_kcal: 2000, protein_g: 160, carbs_g: 200, fat_g: 60 },
+  dailyTargets: {},
   foods: [],
   recipes: [],
   recipeIngredients: [],
@@ -109,6 +110,16 @@ try {
   }
 } catch (err) {
   setMsg("Errore inizializzazione: " + (err?.message || err));
+}
+
+function getGoalKcalForDay(dayKey) {
+  const baseKcal = Number(state.target.daily_kcal) || 2000;
+  const dayOverride = Number(state.dailyTargets[dayKey]);
+  return dayOverride > 0 ? dayOverride : baseKcal;
+}
+
+function getWeeklyGoalKcal() {
+  return ALL_DAY_KEYS.reduce((sum, dk) => sum + getGoalKcalForDay(dk), 0);
 }
 
 function calcIngredientsTotals(ingList) {
@@ -248,22 +259,28 @@ function getScheduledSupplementsForDay(dayName) {
   });
 }
 
-async function saveTargetsPayload(payload) {
-  const cleanPayload = {
-    user_id: state.user.id,
-    daily_kcal: Math.max(500, Number(payload.daily_kcal) || 2000),
-    protein_g: Math.max(0, Number(payload.protein_g) || 0),
-    carbs_g: Math.max(0, Number(payload.carbs_g) || 0),
-    fat_g: Math.max(0, Number(payload.fat_g) || 0)
-  };
-  const res = state.target.id
-    ? await db.from("user_targets").update(cleanPayload).eq("id", state.target.id).select().single()
-    : await db.from("user_targets").insert(cleanPayload).select().single();
-  if (!res.error && res.data) {
-    state.target = res.data;
-    updateHeader();
+async function saveDailyTargetKcal(dayKey, kcalVal) {
+  const cleanKcal = Math.max(500, Math.round(Number(kcalVal) || Number(state.target.daily_kcal) || 2000));
+  state.dailyTargets[dayKey] = cleanKcal;
+
+  const { data, error } = await db
+    .from("daily_targets")
+    .upsert(
+      {
+        user_id: state.user.id,
+        day_of_week: dayKey,
+        daily_kcal: cleanKcal,
+        updated_at: new Date().toISOString()
+      },
+      { onConflict: "user_id,day_of_week" }
+    )
+    .select()
+    .single();
+
+  if (!error && data) {
+    state.dailyTargets[dayKey] = Number(data.daily_kcal) || cleanKcal;
   }
-  return res;
+  return { data, error };
 }
 
 function updateHeader() {
@@ -288,8 +305,9 @@ async function loadDailySupplementsForDate(dateStr) {
 
 async function loadCoreData() {
   const uid = state.user.id;
-  const [tRes, fRes, rRes, riRes, pRes, scRes, sRes, dsRes, ssRes] = await Promise.all([
-    db.from("user_targets").select("*").eq("user_id", uid).limit(1),
+  const [tRes, dtRes, fRes, rRes, riRes, pRes, scRes, sRes, dsRes, ssRes] = await Promise.all([
+    db.from("user_targets").select("*").eq("user_id", uid).order("id", { ascending: true }).limit(1),
+    db.from("daily_targets").select("*").eq("user_id", uid),
     db.from("foods_catalog").select("*").eq("user_id", uid).order("name", { ascending: true }),
     db.from("recipes").select("*").eq("user_id", uid).order("name", { ascending: true }),
     db.from("recipe_ingredients").select("*"),
@@ -316,6 +334,14 @@ async function loadCoreData() {
       .single();
     if (!ins.error && ins.data) state.target = ins.data;
   }
+
+  const dtMap = {};
+  if (!dtRes.error) {
+    (dtRes.data || []).forEach((row) => {
+      if (row.day_of_week) dtMap[row.day_of_week] = Number(row.daily_kcal) || 0;
+    });
+  }
+  state.dailyTargets = dtMap;
 
   state.foods = fRes.data || [];
   state.recipes = rRes.data || [];
@@ -436,13 +462,14 @@ function renderMacro() {
   const daySum = sumMacros(dayItems);
   const weekSum = sumMacros(state.weeklyPlan);
 
-  const tKcal = Number(state.target.daily_kcal) || 2000;
+  const tKcal = getGoalKcalForDay(state.selectedDay);
+  const tWeekKcal = getWeeklyGoalKcal();
   const tP = Number(state.target.protein_g) || 160;
   const tC = Number(state.target.carbs_g) || 200;
   const tG = Number(state.target.fat_g) || 60;
 
   const macros = [
-    { label: "Calorie", day: Math.round(daySum.kcal), target: tKcal, week: Math.round(weekSum.kcal), weekTarget: tKcal * 7, unit: " kcal" },
+    { label: "Calorie", day: Math.round(daySum.kcal), target: tKcal, week: Math.round(weekSum.kcal), weekTarget: tWeekKcal, unit: " kcal" },
     { label: "Proteine", day: Math.round(daySum.p), target: tP, week: Math.round(weekSum.p), weekTarget: tP * 7, unit: "g" },
     { label: "Carboidrati", day: Math.round(daySum.c), target: tC, week: Math.round(weekSum.c), weekTarget: tC * 7, unit: "g" },
     { label: "Grassi", day: Math.round(daySum.g), target: tG, week: Math.round(weekSum.g), weekTarget: tG * 7, unit: "g" }
@@ -493,7 +520,7 @@ function renderMacro() {
 function renderPlanner() {
   const dayItems = state.weeklyPlan.filter((x) => x.day_of_week === state.selectedDay);
   const daySum = sumMacros(dayItems);
-  const goalKcal = Number(state.target.daily_kcal) || 2000;
+  const goalKcal = getGoalKcalForDay(state.selectedDay);
   const pct = Math.min(100, Math.round((daySum.kcal / (goalKcal || 1)) * 100));
 
   const options = [
@@ -534,7 +561,7 @@ function renderPlanner() {
         <div class="flex items-center justify-between gap-2">
           <div class="flex items-baseline gap-2">
             <span class="font-editorial text-3xl font-bold text-[#1f1d1a]">${Math.round(daySum.kcal)}</span>
-            <span class="text-sm text-[#6b655c]">kcal oggi</span>
+            <span class="text-sm text-[#6b655c]">kcal · ${state.selectedDay}</span>
           </div>
           <label class="flex items-center gap-2 text-sm text-[#6b655c]">
             <span>Obiettivo</span>
@@ -548,6 +575,7 @@ function renderPlanner() {
           <span>${pct}% dell'obiettivo</span>
           <span>P ${Math.round(daySum.p)}g · C ${Math.round(daySum.c)}g · G ${Math.round(daySum.g)}g</span>
         </div>
+        <p id="planner-goal-msg" class="text-xs text-[#b35329]"></p>
       </div>
 
       <div class="space-y-3.5">
@@ -607,10 +635,15 @@ function renderPlanner() {
   `;
 
   const goalInput = document.getElementById("planner-goal-input");
+  const goalMsg = document.getElementById("planner-goal-msg");
   if (goalInput) {
     goalInput.onchange = async () => {
-      const res = await saveTargetsPayload({ ...state.target, daily_kcal: goalInput.value });
-      if (!res.error) renderPlanner();
+      const { error } = await saveDailyTargetKcal(state.selectedDay, goalInput.value);
+      if (error) {
+        if (goalMsg) goalMsg.textContent = "Errore salvataggio obiettivo: " + error.message;
+      } else {
+        renderPlanner();
+      }
     };
   }
 
