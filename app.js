@@ -38,11 +38,171 @@ const TAB_STYLES = {
   supplements: { active: "bg-[#3f727a] text-white", idle: "bg-[#e5eff1] text-[#2c555c] hover:bg-[#d6e6e9]" }
 };
 
+function buildAppIconDataUrl() {
+  const size = 512;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return "";
+
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, size, size);
+
+  // Foglie verdi della carota
+  ctx.fillStyle = "#5cb85c";
+  ctx.strokeStyle = "#355e35";
+  ctx.lineWidth = 7;
+  const leaves = [
+    { cx: 256, cy: 132, rx: 22, ry: 52, rot: 0 },
+    { cx: 214, cy: 146, rx: 20, ry: 46, rot: -0.45 },
+    { cx: 298, cy: 146, rx: 20, ry: 46, rot: 0.45 }
+  ];
+  leaves.forEach((lf) => {
+    ctx.save();
+    ctx.translate(lf.cx, lf.cy);
+    ctx.rotate(lf.rot);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, lf.rx, lf.ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  });
+
+  // Corpo carota
+  ctx.beginPath();
+  ctx.moveTo(205, 174);
+  ctx.quadraticCurveTo(256, 158, 307, 174);
+  ctx.quadraticCurveTo(298, 285, 256, 404);
+  ctx.quadraticCurveTo(214, 285, 205, 174);
+  ctx.closePath();
+  ctx.fillStyle = "#f48c24";
+  ctx.fill();
+  ctx.lineWidth = 8;
+  ctx.strokeStyle = "#4a2c18";
+  ctx.stroke();
+
+  // Dettagli carota
+  ctx.strokeStyle = "#c96810";
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(222, 240);
+  ctx.lineTo(246, 248);
+  ctx.moveTo(264, 295);
+  ctx.lineTo(286, 288);
+  ctx.stroke();
+
+  // Occhi e sorriso carota
+  ctx.fillStyle = "#3b2314";
+  ctx.beginPath();
+  ctx.arc(236, 224, 9, 0, Math.PI * 2);
+  ctx.arc(276, 224, 9, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = "#f28b82";
+  ctx.beginPath();
+  ctx.arc(222, 242, 8, 0, Math.PI * 2);
+  ctx.arc(290, 242, 8, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = "#3b2314";
+  ctx.lineWidth = 6;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.arc(256, 232, 16, 0.2, Math.PI - 0.2);
+  ctx.stroke();
+
+  // Cuoricino a sinistra
+  ctx.save();
+  ctx.translate(132, 266);
+  ctx.scale(1.15, 1.15);
+  ctx.beginPath();
+  ctx.moveTo(0, 14);
+  ctx.bezierCurveTo(-24, -6, -24, -28, 0, -14);
+  ctx.bezierCurveTo(24, -28, 24, -6, 0, 14);
+  ctx.closePath();
+  ctx.fillStyle = "#e85d56";
+  ctx.fill();
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = "#4a2c18";
+  ctx.stroke();
+  ctx.restore();
+
+  // Forchetta azzurra a destra
+  ctx.save();
+  ctx.translate(378, 268);
+  ctx.rotate(0.18);
+  ctx.fillStyle = "#8ecae6";
+  ctx.strokeStyle = "#2b4c5e";
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.roundRect(-22, -88, 44, 52, 8);
+  ctx.fill();
+  ctx.stroke();
+
+  // Rebbi forchetta
+  ctx.fillStyle = "#ffffff";
+  [-10, 0, 10].forEach((xOff) => {
+    ctx.fillRect(xOff - 3, -92, 6, 30);
+  });
+
+  // Manico forchetta
+  ctx.fillStyle = "#8ecae6";
+  ctx.beginPath();
+  ctx.roundRect(-9, -38, 18, 126, 9);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+
+  return canvas.toDataURL("image/png");
+}
+
+function applyAppBranding() {
+  const iconUrl = buildAppIconDataUrl();
+  if (!iconUrl) return;
+
+  const favEl = document.getElementById("favicon-link");
+  const appleEl = document.getElementById("apple-icon-link");
+  const authImg = document.getElementById("auth-logo-img");
+  const headImg = document.getElementById("header-logo-img");
+  const manifestEl = document.getElementById("manifest-link");
+
+  if (favEl) {
+    favEl.type = "image/png";
+    favEl.href = iconUrl;
+  }
+  if (appleEl) {
+    appleEl.href = iconUrl;
+  }
+  if (authImg) authImg.src = iconUrl;
+  if (headImg) headImg.src = iconUrl;
+
+  if (manifestEl) {
+    const manifestObj = {
+      name: "MyFoodPlanner",
+      short_name: "MyFoodPlanner",
+      start_url: `${window.location.origin}/?v=3m`,
+      scope: `${window.location.origin}/`,
+      display: "standalone",
+      background_color: "#fbfaf8",
+      theme_color: "#a97824",
+      icons: [
+        { src: iconUrl, sizes: "512x512", type: "image/png", purpose: "any" }
+      ]
+    };
+    const blob = new Blob([JSON.stringify(manifestObj)], { type: "application/json" });
+    manifestEl.href = URL.createObjectURL(blob);
+  }
+}
+
+applyAppBranding();
+
 const msgEl = document.getElementById("auth-msg");
 const emailEl = document.getElementById("auth-email");
 const passEl = document.getElementById("auth-password");
 const btnLogin = document.getElementById("btn-login");
 const btnSignup = document.getElementById("btn-signup");
+const btnForgotPassword = document.getElementById("btn-forgot-password");
 const btnLogout = document.getElementById("btn-logout");
 const authScreen = document.getElementById("auth-screen");
 const appScreen = document.getElementById("app-screen");
@@ -1217,7 +1377,7 @@ function renderSupplements() {
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
           <input id="sup-dosage" type="text" placeholder="Dosaggio (es. 3g)" class="bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3.5 py-2.5 text-sm text-[#1f1d1a]" />
-          <select id="sup-timing" class="bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3 py-2.5 text-sm text-[#1f1d1a]">
+          <select id="sup-timing" class="bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3.5 py-2.5 text-sm text-[#1f1d1a]">
             ${TIMINGS.map((t) => `<option value="${t}">${t}</option>`).join("")}
           </select>
         </div>
@@ -1634,6 +1794,26 @@ if (btnLogin) {
       }
     } catch (err) {
       setMsg("Eccezione accesso: " + (err?.message || err));
+    }
+  };
+}
+
+if (btnForgotPassword) {
+  btnForgotPassword.onclick = async () => {
+    if (!db) return setMsg("Client Supabase non disponibile.");
+    const email = emailEl.value.trim();
+    if (!email) {
+      return setMsg("Scrivi prima la tua email sopra, poi tocca 'Hai dimenticato la tua password?'.");
+    }
+    setMsg("Invio link di recupero...");
+    try {
+      const { error } = await db.auth.resetPasswordForEmail(email, {
+        redirectTo: `${window.location.origin}/?v=3m`
+      });
+      if (error) return setMsg("Errore recupero password: " + error.message);
+      setMsg("Email inviata! Controlla la casella di posta (anche Spam) per reimpostare la password.");
+    } catch (err) {
+      setMsg("Eccezione recupero password: " + (err?.message || err));
     }
   };
 }
