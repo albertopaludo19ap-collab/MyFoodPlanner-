@@ -4,6 +4,7 @@ const SUPABASE_ANON_KEY = "sb_publishable_BUW6AcGy64MurZWGyQeiPw_611HI7ul";
 const DAYS = ["Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato", "Domenica"];
 const MEALS = ["Colazione", "Pranzo", "Cena", "Spuntino", "Spuntino Extra"];
 const CATEGORIES = ["Cereali", "Carne", "Pesce", "Latticini", "Legumi", "Frutta", "Verdura", "Altro"];
+const TIMINGS = ["Mattina", "Pre-workout", "Post-workout", "Pasti", "Sera", "Giornaliero"];
 
 const msgEl = document.getElementById("auth-msg");
 const emailEl = document.getElementById("auth-email");
@@ -16,10 +17,19 @@ const appScreen = document.getElementById("app-screen");
 const contentEl = document.getElementById("content-area");
 const headerKcalEl = document.getElementById("header-week-kcal");
 
+function getTodayISO() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
 const state = {
   user: null,
   activeTab: "dashboard",
   selectedDay: "Lunedì",
+  selectedDate: getTodayISO(),
   foodSearch: "",
   shoppingFilter: "",
   draftIngredients: [],
@@ -28,7 +38,9 @@ const state = {
   recipes: [],
   recipeIngredients: [],
   weeklyPlan: [],
-  shoppingChecks: {}
+  shoppingChecks: {},
+  supplements: [],
+  dailySupplements: {}
 };
 
 function setMsg(text) {
@@ -160,15 +172,31 @@ function updateHeader() {
   }
 }
 
+async function loadDailySupplementsForDate(dateStr) {
+  const { data, error } = await db
+    .from("daily_supplements")
+    .select("*")
+    .eq("user_id", state.user.id)
+    .eq("log_date", dateStr);
+  if (error) return;
+  const map = {};
+  (data || []).forEach((row) => {
+    map[String(row.supplement_id)] = Boolean(row.taken);
+  });
+  state.dailySupplements = map;
+}
+
 async function loadCoreData() {
   const uid = state.user.id;
-  const [tRes, fRes, rRes, riRes, pRes, scRes] = await Promise.all([
+  const [tRes, fRes, rRes, riRes, pRes, scRes, sRes, dsRes] = await Promise.all([
     db.from("user_targets").select("*").eq("user_id", uid).limit(1),
     db.from("foods_catalog").select("*").eq("user_id", uid).order("name", { ascending: true }),
     db.from("recipes").select("*").eq("user_id", uid).order("name", { ascending: true }),
     db.from("recipe_ingredients").select("*"),
     db.from("weekly_plan").select("*").eq("user_id", uid),
-    db.from("shopping_checks").select("*").eq("user_id", uid)
+    db.from("shopping_checks").select("*").eq("user_id", uid),
+    db.from("supplements").select("*").eq("user_id", uid).order("created_at", { ascending: true }),
+    db.from("daily_supplements").select("*").eq("user_id", uid).eq("log_date", state.selectedDate)
   ]);
 
   if (!tRes.error && tRes.data && tRes.data.length > 0) {
@@ -192,12 +220,19 @@ async function loadCoreData() {
   state.recipes = rRes.data || [];
   state.recipeIngredients = riRes.data || [];
   state.weeklyPlan = pRes.data || [];
+  state.supplements = sRes.data || [];
 
   const checkMap = {};
   (scRes.data || []).forEach((row) => {
     checkMap[String(row.item_key)] = Boolean(row.checked);
   });
   state.shoppingChecks = checkMap;
+
+  const dsMap = {};
+  (dsRes.data || []).forEach((row) => {
+    dsMap[String(row.supplement_id)] = Boolean(row.taken);
+  });
+  state.dailySupplements = dsMap;
 
   updateHeader();
 }
@@ -810,13 +845,135 @@ function renderFoods() {
   });
 }
 
-function renderPlaceholder(title, desc) {
+function renderSupplements() {
+  const takenCount = state.supplements.filter((s) => Boolean(state.dailySupplements[String(s.id)])).length;
+
   contentEl.innerHTML = `
-    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-2">
-      <h2 class="font-bold text-base text-emerald-400">${title}</h2>
-      <p class="text-xs text-slate-300">${desc}</p>
+    <div class="space-y-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <h2 class="font-bold text-sm">Nuovo Integratore</h2>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+          <input id="sup-name" type="text" placeholder="Nome (es. Creatina monoidrato)" class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+          <input id="sup-dosage" type="text" placeholder="Dosaggio (es. 3g)" class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+          <select id="sup-timing" class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white">
+            ${TIMINGS.map((t) => `<option value="${t}">${t}</option>`).join("")}
+          </select>
+        </div>
+        <button id="btn-add-sup" type="button" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold">Salva Integratore</button>
+        <p id="sup-msg" class="text-xs text-amber-300"></p>
+      </div>
+
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="font-bold text-sm">Registro Giornaliero (${takenCount} / ${state.supplements.length})</h2>
+            <p class="text-xs text-slate-400">Spunta gli integratori assunti nella data selezionata</p>
+          </div>
+          <input id="sup-date" type="date" value="${state.selectedDate}" class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white" />
+        </div>
+
+        <div class="space-y-2">
+          ${
+            state.supplements.length === 0
+              ? `<p class="text-xs text-slate-500">Nessun integratore salvato.</p>`
+              : state.supplements
+                  .map((s) => {
+                    const idStr = String(s.id);
+                    const isTaken = Boolean(state.dailySupplements[idStr]);
+                    return `
+                      <div class="flex items-center justify-between bg-slate-800/80 rounded-xl px-3 py-2.5 text-xs gap-2">
+                        <label class="flex items-center gap-2.5 cursor-pointer select-none flex-1">
+                          <input data-sup-check="${idStr}" type="checkbox" ${isTaken ? "checked" : ""} class="w-4 h-4 accent-emerald-500 rounded" />
+                          <div>
+                            <div class="${isTaken ? "line-through text-slate-500" : "font-semibold text-slate-100"}">${s.name}</div>
+                            <div class="text-slate-400">${s.dosage || "Dose libera"} · ${s.timing || "Giornaliero"}</div>
+                          </div>
+                        </label>
+                        <button data-del-sup="${idStr}" type="button" class="text-rose-400 hover:text-rose-300 font-semibold shrink-0">Elimina</button>
+                      </div>
+                    `;
+                  })
+                  .join("")
+          }
+        </div>
+      </div>
     </div>
   `;
+
+  document.getElementById("sup-date").onchange = async (e) => {
+    const val = e.target.value;
+    if (!val) return;
+    state.selectedDate = val;
+    await loadDailySupplementsForDate(val);
+    renderSupplements();
+  };
+
+  document.getElementById("btn-add-sup").onclick = async () => {
+    const sMsg = document.getElementById("sup-msg");
+    const name = document.getElementById("sup-name").value.trim();
+    const dosage = document.getElementById("sup-dosage").value.trim();
+    const timing = document.getElementById("sup-timing").value;
+    if (!name) {
+      sMsg.textContent = "Inserisci il nome dell'integratore.";
+      return;
+    }
+    sMsg.textContent = "Salvataggio su Supabase...";
+    const { data, error } = await db
+      .from("supplements")
+      .insert({
+        user_id: state.user.id,
+        name,
+        dosage,
+        timing
+      })
+      .select()
+      .single();
+    if (error) {
+      sMsg.textContent = "Errore: " + error.message;
+    } else {
+      state.supplements.push(data);
+      renderSupplements();
+    }
+  };
+
+  document.querySelectorAll("[data-sup-check]").forEach((cb) => {
+    cb.onchange = async () => {
+      const supId = cb.dataset.supCheck;
+      const taken = cb.checked;
+      state.dailySupplements[supId] = taken;
+      renderSupplements();
+
+      const { error } = await db
+        .from("daily_supplements")
+        .upsert(
+          {
+            user_id: state.user.id,
+            supplement_id: supId,
+            log_date: state.selectedDate,
+            taken,
+            updated_at: new Date().toISOString()
+          },
+          { onConflict: "user_id,supplement_id,log_date" }
+        );
+      if (error) {
+        const sMsg = document.getElementById("sup-msg");
+        if (sMsg) sMsg.textContent = "Errore salvataggio registro: " + error.message;
+      }
+    };
+  });
+
+  document.querySelectorAll("[data-del-sup]").forEach((btn) => {
+    btn.onclick = async () => {
+      const id = btn.dataset.delSup;
+      await db.from("daily_supplements").delete().eq("supplement_id", id);
+      const { error } = await db.from("supplements").delete().eq("id", id);
+      if (!error) {
+        state.supplements = state.supplements.filter((x) => String(x.id) !== String(id));
+        delete state.dailySupplements[String(id)];
+        renderSupplements();
+      }
+    };
+  });
 }
 
 function render() {
@@ -832,7 +989,7 @@ function render() {
   else if (state.activeTab === "recipes") renderRecipes();
   else if (state.activeTab === "shopping") renderShopping();
   else if (state.activeTab === "weekly-foods") renderFoods();
-  else if (state.activeTab === "supplements") renderPlaceholder("Integratori", "Prossimo step: integratori giornalieri e registro quotidiano.");
+  else if (state.activeTab === "supplements") renderSupplements();
 }
 
 function bindTabs() {
