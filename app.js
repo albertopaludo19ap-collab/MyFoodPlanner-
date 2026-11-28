@@ -21,12 +21,14 @@ const state = {
   activeTab: "dashboard",
   selectedDay: "Lunedì",
   foodSearch: "",
+  shoppingFilter: "",
   draftIngredients: [],
   target: { daily_kcal: 2000, protein_g: 160, carbs_g: 200, fat_g: 60 },
   foods: [],
   recipes: [],
   recipeIngredients: [],
-  weeklyPlan: []
+  weeklyPlan: [],
+  shoppingChecks: {}
 };
 
 function setMsg(text) {
@@ -107,6 +109,49 @@ function sumMacros(items) {
   );
 }
 
+function buildShoppingItems() {
+  const map = new Map();
+
+  function addFoodGrams(foodId, grams) {
+    const gr = Number(grams) || 0;
+    if (!foodId || gr <= 0) return;
+    const food = state.foods.find((f) => String(f.id) === String(foodId));
+    if (!food) return;
+    const key = String(food.id);
+    const prev = map.get(key) || {
+      key,
+      foodId: food.id,
+      name: food.name,
+      category: food.category || "Altro",
+      grams: 0
+    };
+    prev.grams += gr;
+    map.set(key, prev);
+  }
+
+  state.weeklyPlan.forEach((item) => {
+    const planGrams = Number(item.grams) || 0;
+    if (planGrams <= 0) return;
+
+    if (item.source_type === "food") {
+      addFoodGrams(item.source_id, planGrams);
+    } else if (item.source_type === "recipe") {
+      const recipe = state.recipes.find((r) => String(r.id) === String(item.source_id));
+      if (!recipe) return;
+      const ings = state.recipeIngredients.filter((x) => String(x.recipe_id) === String(recipe.id));
+      const tot = calcIngredientsTotals(ings);
+      const baseGrams = tot.grams || Number(recipe.total_grams) || 0;
+      if (baseGrams <= 0) return;
+      const ratio = planGrams / baseGrams;
+      ings.forEach((ing) => {
+        addFoodGrams(ing.food_id, (Number(ing.grams) || 0) * ratio);
+      });
+    }
+  });
+
+  return Array.from(map.values()).sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+}
+
 function updateHeader() {
   const weekSum = sumMacros(state.weeklyPlan);
   const weekTarget = (Number(state.target.daily_kcal) || 2000) * 7;
@@ -117,12 +162,13 @@ function updateHeader() {
 
 async function loadCoreData() {
   const uid = state.user.id;
-  const [tRes, fRes, rRes, riRes, pRes] = await Promise.all([
+  const [tRes, fRes, rRes, riRes, pRes, scRes] = await Promise.all([
     db.from("user_targets").select("*").eq("user_id", uid).limit(1),
     db.from("foods_catalog").select("*").eq("user_id", uid).order("name", { ascending: true }),
     db.from("recipes").select("*").eq("user_id", uid).order("name", { ascending: true }),
     db.from("recipe_ingredients").select("*"),
-    db.from("weekly_plan").select("*").eq("user_id", uid)
+    db.from("weekly_plan").select("*").eq("user_id", uid),
+    db.from("shopping_checks").select("*").eq("user_id", uid)
   ]);
 
   if (!tRes.error && tRes.data && tRes.data.length > 0) {
@@ -146,6 +192,13 @@ async function loadCoreData() {
   state.recipes = rRes.data || [];
   state.recipeIngredients = riRes.data || [];
   state.weeklyPlan = pRes.data || [];
+
+  const checkMap = {};
+  (scRes.data || []).forEach((row) => {
+    checkMap[String(row.item_key)] = Boolean(row.checked);
+  });
+  state.shoppingChecks = checkMap;
+
   updateHeader();
 }
 
@@ -514,6 +567,131 @@ function renderRecipes() {
   });
 }
 
+function renderShopping() {
+  const q = state.shoppingFilter.trim().toLowerCase();
+  const allItems = buildShoppingItems();
+  const visibleItems = q
+    ? allItems.filter(
+        (it) =>
+          (it.name || "").toLowerCase().includes(q) ||
+          (it.category || "").toLowerCase().includes(q)
+      )
+    : allItems;
+
+  const checkedCount = allItems.filter((it) => Boolean(state.shoppingChecks[it.key])).length;
+
+  const grouped = new Map();
+  visibleItems.forEach((it) => {
+    const cat = it.category || "Altro";
+    if (!grouped.has(cat)) grouped.set(cat, []);
+    grouped.get(cat).push(it);
+  });
+
+  const orderedCategories = [
+    ...CATEGORIES.filter((c) => grouped.has(c)),
+    ...Array.from(grouped.keys()).filter((c) => !CATEGORIES.includes(c))
+  ];
+
+  contentEl.innerHTML = `
+    <div class="space-y-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="font-bold text-sm">Lista Spesa Settimanale</h2>
+            <p class="text-xs text-slate-400">Spuntati: ${checkedCount} / ${allItems.length} · Include ingredienti delle ricette</p>
+          </div>
+          <button id="btn-reset-checks" type="button" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold shrink-0">Reset Spunte</button>
+        </div>
+        <div class="flex items-center gap-2">
+          <input id="shop-filter" type="search" value="${state.shoppingFilter}" placeholder="Filtra alimento o categoria..." class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+        </div>
+        <p id="shop-msg" class="text-xs text-amber-300"></p>
+      </div>
+
+      ${
+        orderedCategories.length === 0
+          ? `<div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 text-xs text-slate-500">
+              Nessun elemento nella lista spesa. Aggiungi alimenti o ricette nella scheda <strong>Piano</strong> per calcolare i quantitativi settimanali.
+            </div>`
+          : orderedCategories
+              .map((cat) => {
+                const items = grouped.get(cat) || [];
+                return `
+                  <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2">
+                    <div class="flex items-center justify-between text-xs">
+                      <span class="font-bold text-emerald-400">${cat}</span>
+                      <span class="text-slate-400">${items.length} ${items.length === 1 ? "voce" : "voci"}</span>
+                    </div>
+                    <div class="space-y-1.5">
+                      ${items
+                        .map((it) => {
+                          const isChecked = Boolean(state.shoppingChecks[it.key]);
+                          return `
+                            <label class="flex items-center justify-between bg-slate-800/80 rounded-xl px-3 py-2.5 text-xs cursor-pointer select-none">
+                              <span class="flex items-center gap-2.5">
+                                <input data-shop-check="${it.key}" type="checkbox" ${isChecked ? "checked" : ""} class="w-4 h-4 accent-emerald-500 rounded" />
+                                <span class="${isChecked ? "line-through text-slate-500" : "text-slate-100 font-medium"}">${it.name}</span>
+                              </span>
+                              <strong class="${isChecked ? "text-slate-500" : "text-emerald-300"}">${Math.round(it.grams)}g</strong>
+                            </label>
+                          `;
+                        })
+                        .join("")}
+                    </div>
+                  </div>
+                `;
+              })
+              .join("")
+      }
+    </div>
+  `;
+
+  document.getElementById("shop-filter").oninput = (e) => {
+    state.shoppingFilter = e.target.value;
+    renderShopping();
+    const inp = document.getElementById("shop-filter");
+    if (inp) {
+      inp.focus();
+      inp.setSelectionRange(inp.value.length, inp.value.length);
+    }
+  };
+
+  document.querySelectorAll("[data-shop-check]").forEach((cb) => {
+    cb.onchange = async () => {
+      const key = cb.dataset.shopCheck;
+      const checked = cb.checked;
+      state.shoppingChecks[key] = checked;
+      renderShopping();
+
+      const { error } = await db
+        .from("shopping_checks")
+        .upsert(
+          {
+            user_id: state.user.id,
+            item_key: key,
+            checked,
+            updated_at: new Date().toISOString()
+          },
+          { onConflict: "user_id,item_key" }
+        );
+      if (error) {
+        const sMsg = document.getElementById("shop-msg");
+        if (sMsg) sMsg.textContent = "Errore salvataggio spunta: " + error.message;
+      }
+    };
+  });
+
+  document.getElementById("btn-reset-checks").onclick = async () => {
+    const sMsg = document.getElementById("shop-msg");
+    state.shoppingChecks = {};
+    renderShopping();
+    const { error } = await db.from("shopping_checks").delete().eq("user_id", state.user.id);
+    if (error && sMsg) {
+      sMsg.textContent = "Errore reset spunte: " + error.message;
+    }
+  };
+}
+
 function renderFoods() {
   const q = state.foodSearch.trim().toLowerCase();
   const filtered = q
@@ -652,7 +830,7 @@ function render() {
   if (state.activeTab === "dashboard") renderDashboard();
   else if (state.activeTab === "planner") renderPlanner();
   else if (state.activeTab === "recipes") renderRecipes();
-  else if (state.activeTab === "shopping") renderPlaceholder("Lista Spesa", "Prossimo step: lista spesa categorizzata con check su Supabase.");
+  else if (state.activeTab === "shopping") renderShopping();
   else if (state.activeTab === "weekly-foods") renderFoods();
   else if (state.activeTab === "supplements") renderPlaceholder("Integratori", "Prossimo step: integratori giornalieri e registro quotidiano.");
 }
