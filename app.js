@@ -323,6 +323,7 @@ async function loadCoreData() {
   state.weeklyPlan = pRes.data || [];
   state.supplements = (sRes.data || []).map((s) => ({
     ...s,
+    brand: s.brand || "",
     days_of_week: Array.isArray(s.days_of_week) && s.days_of_week.length > 0 ? s.days_of_week : [...ALL_DAY_KEYS]
   }));
   state.supplementShopping = ssRes.error ? [] : (ssRes.data || []);
@@ -402,7 +403,7 @@ function renderDashboard() {
                   const taken = Boolean(state.dailySupplements[String(s.id)]);
                   return `
                     <div class="flex items-center justify-between bg-[#fbfaf8] border border-[#ece6dc] rounded-xl px-3.5 py-2 text-xs">
-                      <span class="${taken ? "line-through text-[#9a9389]" : "font-semibold text-[#1f1d1a]"}">${s.name} ${s.dosage ? `· ${s.dosage}` : ""}</span>
+                      <span class="${taken ? "line-through text-[#9a9389]" : "font-semibold text-[#1f1d1a]"}">${s.name}${s.brand ? ` · ${s.brand}` : ""}${s.dosage ? ` · ${s.dosage}` : ""}</span>
                       <span class="text-[11px] font-semibold ${taken ? "text-[#4f7748]" : "text-[#7d5715]"}">${taken ? "Assunto" : (s.timing || "Previsto")}</span>
                     </div>
                   `;
@@ -1177,8 +1178,11 @@ function renderSupplements() {
     <div class="space-y-4">
       <div class="bg-white border border-[#e7e2da] rounded-2xl p-5 space-y-3">
         <h2 class="font-editorial text-2xl font-bold text-[#3f727a]">Nuovo Integratore</h2>
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
           <input id="sup-name" type="text" placeholder="Nome (es. Creatina monoidrato)" class="bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3.5 py-2.5 text-sm text-[#1f1d1a]" />
+          <input id="sup-brand" type="text" placeholder="Marca (es. Optimum Nutrition)" class="bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3.5 py-2.5 text-sm text-[#1f1d1a]" />
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
           <input id="sup-dosage" type="text" placeholder="Dosaggio (es. 3g)" class="bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3.5 py-2.5 text-sm text-[#1f1d1a]" />
           <select id="sup-timing" class="bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3 py-2.5 text-sm text-[#1f1d1a]">
             ${TIMINGS.map((t) => `<option value="${t}">${t}</option>`).join("")}
@@ -1234,6 +1238,7 @@ function renderSupplements() {
                     const daysLabel = days.length === 7
                       ? "Tutti i giorni"
                       : days.map((dk) => DAYS.find((x) => x.key === dk)?.short || dk).join(", ");
+                    const metaInfo = [s.brand, s.dosage || "Dose libera", s.timing || "Giornaliero", `<strong>${daysLabel}</strong>`].filter(Boolean).join(" · ");
                     return `
                       <div class="bg-[#fbfaf8] border border-[#ece6dc] rounded-xl p-3 space-y-2 text-xs ${isScheduled ? "" : "opacity-65"}">
                         <div class="flex items-center justify-between gap-2">
@@ -1241,7 +1246,7 @@ function renderSupplements() {
                             <input data-sup-check="${idStr}" type="checkbox" ${isTaken ? "checked" : ""} class="w-4 h-4 accent-[#3f727a] rounded shrink-0" />
                             <div>
                               <div class="${isTaken ? "line-through text-[#9a9389]" : "font-semibold text-sm text-[#1f1d1a]"}">${s.name}</div>
-                              <div class="text-[#6b655c]">${s.dosage || "Dose libera"} · ${s.timing || "Giornaliero"} · <strong>${daysLabel}</strong></div>
+                              <div class="text-[#6b655c]">${metaInfo}</div>
                             </div>
                           </label>
                           <button data-del-sup="${idStr}" type="button" class="text-[#b35329] hover:underline font-semibold shrink-0">Elimina</button>
@@ -1276,7 +1281,8 @@ function renderSupplements() {
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
-          <input id="sup-shop-name" type="text" placeholder="Integratore da comprare (es. Omega 3)" class="sm:col-span-2 bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3.5 py-2 text-sm text-[#1f1d1a]" />
+          <input id="sup-shop-name" type="text" placeholder="Integratore da comprare (es. Omega 3)" class="bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3.5 py-2 text-sm text-[#1f1d1a]" />
+          <input id="sup-shop-brand" type="text" placeholder="Marca (facoltativa)" class="bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3.5 py-2 text-sm text-[#1f1d1a]" />
           <div class="flex gap-2">
             <input id="sup-shop-qty" type="text" placeholder="Formato / q.tà" class="w-full bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3 py-2 text-sm text-[#1f1d1a]" />
             <button id="btn-add-sup-shop" type="button" class="px-3.5 py-2 rounded-xl bg-[#3f727a] hover:bg-[#325d64] text-white font-semibold shrink-0">+ Aggiungi</button>
@@ -1290,12 +1296,13 @@ function renderSupplements() {
               ? `<p class="text-sm text-[#7a746b]">Nessun integratore nella lista spesa dedicata.</p>`
               : state.supplementShopping.map((item) => {
                   const done = Boolean(item.checked);
+                  const details = [item.brand ? `Marca: ${item.brand}` : "", item.quantity_note || ""].filter(Boolean).join(" · ");
                   return `
                     <div class="flex items-center justify-between bg-[#fbfaf8] border border-[#ece6dc] rounded-xl px-3.5 py-2.5 text-xs gap-2">
                       <label class="flex items-center gap-2.5 cursor-pointer select-none flex-1">
                         <input data-sup-shop-check="${item.id}" type="checkbox" ${done ? "checked" : ""} class="w-4 h-4 accent-[#3f727a] rounded shrink-0" />
                         <span class="${done ? "line-through text-[#9a9389]" : "font-semibold text-sm text-[#1f1d1a]"}">${item.name}</span>
-                        ${item.quantity_note ? `<span class="text-[#6b655c]">· ${item.quantity_note}</span>` : ""}
+                        ${details ? `<span class="text-[#6b655c]">· ${details}</span>` : ""}
                       </label>
                       <button data-del-sup-shop="${item.id}" type="button" class="text-[#b35329] hover:underline font-semibold shrink-0">Elimina</button>
                     </div>
@@ -1307,12 +1314,26 @@ function renderSupplements() {
     </div>
   `;
 
+  function snapshotSupForm() {
+    return {
+      name: document.getElementById("sup-name")?.value || "",
+      brand: document.getElementById("sup-brand")?.value || "",
+      dosage: document.getElementById("sup-dosage")?.value || "",
+      timing: document.getElementById("sup-timing")?.value || "Mattina"
+    };
+  }
+
+  function restoreSupForm(snap) {
+    if (document.getElementById("sup-name")) document.getElementById("sup-name").value = snap.name;
+    if (document.getElementById("sup-brand")) document.getElementById("sup-brand").value = snap.brand;
+    if (document.getElementById("sup-dosage")) document.getElementById("sup-dosage").value = snap.dosage;
+    if (document.getElementById("sup-timing")) document.getElementById("sup-timing").value = snap.timing;
+  }
+
   document.querySelectorAll("[data-draft-day]").forEach((btn) => {
     btn.onclick = () => {
       const dk = btn.dataset.draftDay;
-      const savedName = document.getElementById("sup-name")?.value || "";
-      const savedDosage = document.getElementById("sup-dosage")?.value || "";
-      const savedTiming = document.getElementById("sup-timing")?.value || "Mattina";
+      const snap = snapshotSupForm();
       if (state.draftSupDays.includes(dk)) {
         if (state.draftSupDays.length > 1) {
           state.draftSupDays = state.draftSupDays.filter((x) => x !== dk);
@@ -1321,25 +1342,19 @@ function renderSupplements() {
         state.draftSupDays.push(dk);
       }
       renderSupplements();
-      if (document.getElementById("sup-name")) document.getElementById("sup-name").value = savedName;
-      if (document.getElementById("sup-dosage")) document.getElementById("sup-dosage").value = savedDosage;
-      if (document.getElementById("sup-timing")) document.getElementById("sup-timing").value = savedTiming;
+      restoreSupForm(snap);
     };
   });
 
   document.querySelectorAll("[data-preset-days]").forEach((btn) => {
     btn.onclick = () => {
       const mode = btn.dataset.presetDays;
-      const savedName = document.getElementById("sup-name")?.value || "";
-      const savedDosage = document.getElementById("sup-dosage")?.value || "";
-      const savedTiming = document.getElementById("sup-timing")?.value || "Mattina";
+      const snap = snapshotSupForm();
       if (mode === "weekdays") state.draftSupDays = ["Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì"];
       else if (mode === "weekend") state.draftSupDays = ["Sabato", "Domenica"];
       else state.draftSupDays = [...ALL_DAY_KEYS];
       renderSupplements();
-      if (document.getElementById("sup-name")) document.getElementById("sup-name").value = savedName;
-      if (document.getElementById("sup-dosage")) document.getElementById("sup-dosage").value = savedDosage;
-      if (document.getElementById("sup-timing")) document.getElementById("sup-timing").value = savedTiming;
+      restoreSupForm(snap);
     };
   });
 
@@ -1354,6 +1369,7 @@ function renderSupplements() {
   document.getElementById("btn-add-sup").onclick = async () => {
     const sMsg = document.getElementById("sup-msg");
     const name = document.getElementById("sup-name").value.trim();
+    const brand = document.getElementById("sup-brand").value.trim();
     const dosage = document.getElementById("sup-dosage").value.trim();
     const timing = document.getElementById("sup-timing").value;
     if (!name) {
@@ -1368,6 +1384,7 @@ function renderSupplements() {
       .insert({
         user_id: state.user.id,
         name,
+        brand,
         dosage,
         timing,
         days_of_week: finalDays
@@ -1379,6 +1396,7 @@ function renderSupplements() {
     } else {
       state.supplements.push({
         ...data,
+        brand: data.brand || "",
         days_of_week: Array.isArray(data.days_of_week) && data.days_of_week.length > 0 ? data.days_of_week : finalDays
       });
       state.draftSupDays = [...ALL_DAY_KEYS];
@@ -1450,6 +1468,7 @@ function renderSupplements() {
   document.getElementById("btn-add-sup-shop").onclick = async () => {
     const ssMsg = document.getElementById("sup-shop-msg");
     const name = document.getElementById("sup-shop-name").value.trim();
+    const brand = document.getElementById("sup-shop-brand").value.trim();
     const quantity_note = document.getElementById("sup-shop-qty").value.trim();
     if (!name) {
       ssMsg.textContent = "Inserisci il nome dell'integratore da acquistare.";
@@ -1461,6 +1480,7 @@ function renderSupplements() {
       .insert({
         user_id: state.user.id,
         name,
+        brand,
         quantity_note,
         checked: false
       })
