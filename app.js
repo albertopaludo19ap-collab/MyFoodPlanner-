@@ -1,6 +1,9 @@
 const SUPABASE_URL = "https://fbuvknnpcqzusddjukgx.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_BUW6AcGy64MurZWGyQeiPw_611HI7ul";
 
+const DAYS = ["Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato", "Domenica"];
+const MEALS = ["Colazione", "Pranzo", "Cena", "Spuntino", "Spuntino Extra"];
+
 const msgEl = document.getElementById("auth-msg");
 const emailEl = document.getElementById("auth-email");
 const passEl = document.getElementById("auth-password");
@@ -9,6 +12,19 @@ const btnSignup = document.getElementById("btn-signup");
 const btnLogout = document.getElementById("btn-logout");
 const authScreen = document.getElementById("auth-screen");
 const appScreen = document.getElementById("app-screen");
+const contentEl = document.getElementById("content-area");
+const headerKcalEl = document.getElementById("header-week-kcal");
+
+const state = {
+  user: null,
+  activeTab: "dashboard",
+  selectedDay: "Lunedì",
+  target: { daily_kcal: 2000, protein_g: 160, carbs_g: 200, fat_g: 60 },
+  foods: [],
+  recipes: [],
+  recipeIngredients: [],
+  weeklyPlan: []
+};
 
 function setMsg(text) {
   if (msgEl) msgEl.textContent = text;
@@ -25,16 +41,342 @@ try {
   setMsg("Errore inizializzazione: " + (err?.message || err));
 }
 
-function showApp(user) {
-  authScreen.classList.add("hidden");
-  appScreen.classList.remove("hidden");
-  document.getElementById("content-area").innerHTML = `
-    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-2">
-      <h2 class="text-lg font-bold text-emerald-400">Accesso riuscito!</h2>
-      <p class="text-sm text-slate-300">Utente: ${user.email}</p>
-      <p class="text-xs text-slate-400">Base autenticata pronta: ora possiamo riaggiungere piano, ricette, spesa, alimenti e integratori.</p>
+function entryMacros(item) {
+  const grams = Number(item.grams) || 0;
+  if (item.source_type === "food") {
+    const f = state.foods.find((x) => x.id === item.source_id);
+    if (!f) return { kcal: 0, p: 0, c: 0, g: 0 };
+    const factor = grams / 100;
+    return {
+      kcal: (Number(f.kcal_100g) || 0) * factor,
+      p: (Number(f.protein_100g) || 0) * factor,
+      c: (Number(f.carbs_100g) || 0) * factor,
+      g: (Number(f.fat_100g) || 0) * factor
+    };
+  }
+  if (item.source_type === "recipe") {
+    const r = state.recipes.find((x) => x.id === item.source_id);
+    if (!r) return { kcal: 0, p: 0, c: 0, g: 0 };
+    const ings = state.recipeIngredients.filter((x) => x.recipe_id === r.id);
+    const totalGrams = ings.reduce((acc, i) => acc + (Number(i.grams) || 0), 0) || Number(r.total_grams) || 100;
+    let totKcal = 0, totP = 0, totC = 0, totG = 0;
+    ings.forEach((ing) => {
+      const f = state.foods.find((x) => x.id === ing.food_id);
+      if (!f) return;
+      const fac = (Number(ing.grams) || 0) / 100;
+      totKcal += (Number(f.kcal_100g) || 0) * fac;
+      totP += (Number(f.protein_100g) || 0) * fac;
+      totC += (Number(f.carbs_100g) || 0) * fac;
+      totG += (Number(f.fat_100g) || 0) * fac;
+    });
+    const factor = grams / totalGrams;
+    return { kcal: totKcal * factor, p: totP * factor, c: totC * factor, g: totG * factor };
+  }
+  return { kcal: 0, p: 0, c: 0, g: 0 };
+}
+
+function sumMacros(items) {
+  return items.reduce(
+    (acc, item) => {
+      const m = entryMacros(item);
+      acc.kcal += m.kcal;
+      acc.p += m.p;
+      acc.c += m.c;
+      acc.g += m.g;
+      return acc;
+    },
+    { kcal: 0, p: 0, c: 0, g: 0 }
+  );
+}
+
+function updateHeader() {
+  const weekSum = sumMacros(state.weeklyPlan);
+  const weekTarget = (Number(state.target.daily_kcal) || 2000) * 7;
+  if (headerKcalEl) {
+    headerKcalEl.textContent = `Settimana: ${Math.round(weekSum.kcal)} / ${Math.round(weekTarget)} kcal · ${state.user?.email || ""}`;
+  }
+}
+
+async function loadCoreData() {
+  const uid = state.user.id;
+  const [tRes, fRes, rRes, riRes, pRes] = await Promise.all([
+    db.from("user_targets").select("*").eq("user_id", uid).limit(1),
+    db.from("foods_catalog").select("*").eq("user_id", uid),
+    db.from("recipes").select("*").eq("user_id", uid),
+    db.from("recipe_ingredients").select("*"),
+    db.from("weekly_plan").select("*").eq("user_id", uid)
+  ]);
+
+  if (!tRes.error && tRes.data && tRes.data.length > 0) {
+    state.target = tRes.data[0];
+  } else if (!tRes.error) {
+    const ins = await db
+      .from("user_targets")
+      .insert({
+        user_id: uid,
+        daily_kcal: 2000,
+        protein_g: 160,
+        carbs_g: 200,
+        fat_g: 60
+      })
+      .select()
+      .single();
+    if (!ins.error && ins.data) state.target = ins.data;
+  }
+
+  state.foods = fRes.data || [];
+  state.recipes = rRes.data || [];
+  state.recipeIngredients = riRes.data || [];
+  state.weeklyPlan = pRes.data || [];
+  updateHeader();
+}
+
+function renderDashboard() {
+  const dayItems = state.weeklyPlan.filter((x) => x.day_of_week === state.selectedDay);
+  const daySum = sumMacros(dayItems);
+  const weekSum = sumMacros(state.weeklyPlan);
+  const tKcal = Number(state.target.daily_kcal) || 2000;
+
+  contentEl.innerHTML = `
+    <div class="space-y-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="font-bold text-base">Target Giornaliero</h2>
+          <span class="text-xs text-emerald-400">Settimana: ${Math.round(weekSum.kcal)} kcal</span>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+          <label class="bg-slate-800 p-2.5 rounded-xl">
+            <span class="text-slate-400 block">Kcal / giorno</span>
+            <input id="inp-target-kcal" type="number" value="${state.target.daily_kcal ?? 2000}" class="mt-1 w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white font-semibold" />
+          </label>
+          <label class="bg-slate-800 p-2.5 rounded-xl">
+            <span class="text-slate-400 block">Proteine (g)</span>
+            <input id="inp-target-p" type="number" value="${state.target.protein_g ?? 160}" class="mt-1 w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white font-semibold" />
+          </label>
+          <label class="bg-slate-800 p-2.5 rounded-xl">
+            <span class="text-slate-400 block">Carboidrati (g)</span>
+            <input id="inp-target-c" type="number" value="${state.target.carbs_g ?? 200}" class="mt-1 w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white font-semibold" />
+          </label>
+          <label class="bg-slate-800 p-2.5 rounded-xl">
+            <span class="text-slate-400 block">Grassi (g)</span>
+            <input id="inp-target-g" type="number" value="${state.target.fat_g ?? 60}" class="mt-1 w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white font-semibold" />
+          </label>
+        </div>
+        <button id="btn-save-targets" type="button" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold">Salva Target</button>
+        <p id="target-feedback" class="text-xs text-emerald-300"></p>
+      </div>
+
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="font-bold text-base">Riepilogo ${state.selectedDay}</h2>
+          <span class="text-xs text-slate-400">${Math.round(daySum.kcal)} / ${tKcal} kcal</span>
+        </div>
+        <div class="grid grid-cols-4 gap-2 text-center text-xs">
+          <div class="bg-slate-800 rounded-xl p-2.5">
+            <div class="text-slate-400">Kcal</div>
+            <div class="font-bold text-sm text-emerald-400">${Math.round(daySum.kcal)}</div>
+          </div>
+          <div class="bg-slate-800 rounded-xl p-2.5">
+            <div class="text-slate-400">Pro</div>
+            <div class="font-bold text-sm">${Math.round(daySum.p)}g</div>
+          </div>
+          <div class="bg-slate-800 rounded-xl p-2.5">
+            <div class="text-slate-400">Carbo</div>
+            <div class="font-bold text-sm">${Math.round(daySum.c)}g</div>
+          </div>
+          <div class="bg-slate-800 rounded-xl p-2.5">
+            <div class="text-slate-400">Grassi</div>
+            <div class="font-bold text-sm">${Math.round(daySum.g)}g</div>
+          </div>
+        </div>
+      </div>
     </div>
   `;
+
+  document.getElementById("btn-save-targets").onclick = async () => {
+    const fb = document.getElementById("target-feedback");
+    fb.textContent = "Salvataggio...";
+    const payload = {
+      user_id: state.user.id,
+      daily_kcal: Number(document.getElementById("inp-target-kcal").value) || 2000,
+      protein_g: Number(document.getElementById("inp-target-p").value) || 0,
+      carbs_g: Number(document.getElementById("inp-target-c").value) || 0,
+      fat_g: Number(document.getElementById("inp-target-g").value) || 0
+    };
+    const res = state.target.id
+      ? await db.from("user_targets").update(payload).eq("id", state.target.id).select().single()
+      : await db.from("user_targets").insert(payload).select().single();
+    if (res.error) {
+      fb.textContent = "Errore: " + res.error.message;
+    } else {
+      state.target = res.data;
+      updateHeader();
+      fb.textContent = "Target salvati su Supabase.";
+    }
+  };
+}
+
+function renderPlanner() {
+  const options = [
+    ...state.foods.map((f) => `<option value="food:${f.id}">Alimento: ${f.name} (${f.kcal_100g} kcal/100g)</option>`),
+    ...state.recipes.map((r) => `<option value="recipe:${r.id}">Ricetta: ${r.name}</option>`)
+  ].join("");
+
+  contentEl.innerHTML = `
+    <div class="space-y-4">
+      <div class="flex overflow-x-auto gap-1.5 pb-1">
+        ${DAYS.map(
+          (d) => `<button data-day="${d}" type="button" class="day-btn px-3 py-1.5 rounded-xl text-xs font-semibold ${
+            d === state.selectedDay ? "bg-emerald-600 text-white" : "bg-slate-900 text-slate-300 border border-slate-800"
+          }">${d}</button>`
+        ).join("")}
+      </div>
+
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <h2 class="font-bold text-sm">Aggiungi a ${state.selectedDay}</h2>
+        <div class="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
+          <select id="plan-meal" class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white">
+            ${MEALS.map((m) => `<option value="${m}">${m}</option>`).join("")}
+          </select>
+          <select id="plan-source" class="sm:col-span-2 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white">
+            ${options || `<option value="">Nessun alimento o ricetta ancora salvato</option>`}
+          </select>
+          <input id="plan-grams" type="number" placeholder="Grammi" value="100" class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+        </div>
+        <button id="btn-add-plan" type="button" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold">Aggiungi al Piano</button>
+        <p id="plan-msg" class="text-xs text-amber-300"></p>
+      </div>
+
+      <div class="space-y-2.5">
+        ${MEALS.map((meal) => {
+          const items = state.weeklyPlan.filter((x) => x.day_of_week === state.selectedDay && x.meal_type === meal);
+          const mSum = sumMacros(items);
+          return `
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 space-y-2">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-bold text-slate-200">${meal}</span>
+                <span class="text-emerald-400 font-semibold">${Math.round(mSum.kcal)} kcal</span>
+              </div>
+              ${
+                items.length === 0
+                  ? `<p class="text-xs text-slate-500">Nessun elemento</p>`
+                  : items
+                      .map((it) => {
+                        const label =
+                          it.source_type === "food"
+                            ? state.foods.find((f) => f.id === it.source_id)?.name || "Alimento"
+                            : state.recipes.find((r) => r.id === it.source_id)?.name || "Ricetta";
+                        const kcal = Math.round(entryMacros(it).kcal);
+                        return `
+                          <div class="flex items-center justify-between bg-slate-800/80 rounded-xl px-3 py-2 text-xs">
+                            <span>${label} · <strong>${it.grams}g</strong> (${kcal} kcal)</span>
+                            <button data-del-plan="${it.id}" type="button" class="text-rose-400 hover:text-rose-300 font-semibold">Rimuovi</button>
+                          </div>
+                        `;
+                      })
+                      .join("")
+              }
+            </div>
+          `;
+        }).join("")}
+      </div>
+    </div>
+  `;
+
+  document.querySelectorAll(".day-btn").forEach((b) => {
+    b.onclick = () => {
+      state.selectedDay = b.dataset.day;
+      render();
+    };
+  });
+
+  document.getElementById("btn-add-plan").onclick = async () => {
+    const pMsg = document.getElementById("plan-msg");
+    const rawSource = document.getElementById("plan-source").value;
+    const grams = Number(document.getElementById("plan-grams").value) || 0;
+    const mealType = document.getElementById("plan-meal").value;
+    if (!rawSource || grams <= 0) {
+      pMsg.textContent = "Seleziona un alimento/ricetta e inserisci i grammi.";
+      return;
+    }
+    const [sourceType, sourceId] = rawSource.split(":");
+    pMsg.textContent = "Salvataggio...";
+    const { data, error } = await db
+      .from("weekly_plan")
+      .insert({
+        user_id: state.user.id,
+        day_of_week: state.selectedDay,
+        meal_type: mealType,
+        source_type: sourceType,
+        source_id: sourceId,
+        grams
+      })
+      .select()
+      .single();
+    if (error) {
+      pMsg.textContent = "Errore: " + error.message;
+    } else {
+      state.weeklyPlan.push(data);
+      updateHeader();
+      render();
+    }
+  };
+
+  document.querySelectorAll("[data-del-plan]").forEach((btn) => {
+    btn.onclick = async () => {
+      const id = btn.dataset.delPlan;
+      const { error } = await db.from("weekly_plan").delete().eq("id", id);
+      if (!error) {
+        state.weeklyPlan = state.weeklyPlan.filter((x) => String(x.id) !== String(id));
+        updateHeader();
+        render();
+      }
+    };
+  });
+}
+
+function renderPlaceholder(title, desc) {
+  contentEl.innerHTML = `
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-2">
+      <h2 class="font-bold text-base text-emerald-400">${title}</h2>
+      <p class="text-xs text-slate-300">${desc}</p>
+    </div>
+  `;
+}
+
+function render() {
+  document.querySelectorAll(".tab-btn").forEach((btn) => {
+    const active = btn.dataset.tab === state.activeTab;
+    btn.className = `tab-btn px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap ${
+      active ? "bg-emerald-600 text-white" : "text-slate-300 hover:bg-slate-800"
+    }`;
+  });
+
+  if (state.activeTab === "dashboard") renderDashboard();
+  else if (state.activeTab === "planner") renderPlanner();
+  else if (state.activeTab === "recipes") renderPlaceholder("Ricette", "Prossimo step: gestione ricette e calcolo macro per 100g.");
+  else if (state.activeTab === "shopping") renderPlaceholder("Lista Spesa", "Prossimo step: lista spesa categorizzata con check su Supabase.");
+  else if (state.activeTab === "weekly-foods") renderPlaceholder("Alimenti", "Prossimo step: catalogo alimenti con macro per 100g.");
+  else if (state.activeTab === "supplements") renderPlaceholder("Integratori", "Prossimo step: integratori giornalieri e registro quotidiano.");
+}
+
+function bindTabs() {
+  document.querySelectorAll(".tab-btn").forEach((btn) => {
+    btn.onclick = () => {
+      state.activeTab = btn.dataset.tab;
+      render();
+    };
+  });
+}
+
+async function showApp(user) {
+  state.user = user;
+  authScreen.classList.add("hidden");
+  appScreen.classList.remove("hidden");
+  bindTabs();
+  contentEl.innerHTML = `<p class="text-xs text-slate-400">Caricamento dati...</p>`;
+  await loadCoreData();
+  render();
 }
 
 if (btnSignup) {
@@ -50,7 +392,7 @@ if (btnSignup) {
       const { data, error } = await db.auth.signUp({ email, password });
       if (error) return setMsg("Errore registrazione: " + error.message);
       if (data?.session?.user) {
-        showApp(data.session.user);
+        await showApp(data.session.user);
       } else {
         setMsg("Registrazione inviata. Controlla l'email (anche Spam) per confermare, poi tocca Accedi.");
       }
@@ -73,7 +415,7 @@ if (btnLogin) {
       const { data, error } = await db.auth.signInWithPassword({ email, password });
       if (error) return setMsg("Errore accesso: " + error.message);
       if (data?.user) {
-        showApp(data.user);
+        await showApp(data.user);
       }
     } catch (err) {
       setMsg("Eccezione accesso: " + (err?.message || err));
@@ -92,7 +434,7 @@ if (btnLogout) {
   if (!db) return;
   try {
     const { data: { session } } = await db.auth.getSession();
-    if (session?.user) showApp(session.user);
+    if (session?.user) await showApp(session.user);
   } catch (err) {
     setMsg("Errore sessione: " + (err?.message || err));
   }
