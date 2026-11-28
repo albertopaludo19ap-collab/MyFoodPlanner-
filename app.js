@@ -240,6 +240,7 @@ const state = {
   target: { daily_kcal: 2000, protein_g: 160, carbs_g: 200, fat_g: 60 },
   dailyTargets: {},
   calcProfile: null,
+  applyScope: "day",
   foods: [],
   recipes: [],
   recipeIngredients: [],
@@ -754,6 +755,37 @@ function renderMacro() {
     };
   }
 
+  if (!state.applyScope) {
+    state.applyScope = "day";
+  }
+
+  const activityOptions = [
+    {
+      val: 1.2,
+      label: "Sedentario (1.2) — Lavoro seduto, poco movimento o nessun allenamento"
+    },
+    {
+      val: 1.375,
+      label: "Leggero (1.38) — Passeggiate o allenamenti leggeri 1–3 volte/sett."
+    },
+    {
+      val: 1.55,
+      label: "Moderato (1.55) — Allenamenti 3–5 volte/sett. o attività quotidiana media"
+    },
+    {
+      val: 1.725,
+      label: "Attivo (1.73) — Allenamenti intensi 5–6 volte/sett. o lavoro dinamico"
+    },
+    {
+      val: 1.9,
+      label: "Molto attivo (1.9) — Doppie sedute, sport intenso o lavoro molto fisico"
+    }
+  ];
+
+  const currentActObj =
+    activityOptions.find((o) => Math.abs(Number(o.val) - Number(state.calcProfile.activityFactor)) < 0.01) ||
+    activityOptions[2];
+
   const plan = computeNutritionPlan(state.calcProfile);
 
   const macros = [
@@ -803,7 +835,7 @@ function renderMacro() {
           </div>
         </div>
 
-        <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
           <div>
             <label class="block text-[#6b655c] mb-1">Sesso</label>
             <select id="calc-sex" class="w-full bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-2.5 py-2 text-sm text-[#1f1d1a]">
@@ -823,16 +855,19 @@ function renderMacro() {
             <label class="block text-[#6b655c] mb-1">Altezza (cm)</label>
             <input id="calc-height" type="number" min="120" max="230" value="${state.calcProfile.heightCm}" class="w-full bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-2.5 py-2 text-sm text-[#1f1d1a]" />
           </div>
-          <div class="col-span-2 sm:col-span-1">
-            <label class="block text-[#6b655c] mb-1">Attività</label>
-            <select id="calc-activity" class="w-full bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-2.5 py-2 text-sm text-[#1f1d1a]">
-              <option value="1.2" ${Number(state.calcProfile.activityFactor) === 1.2 ? "selected" : ""}>Sedentario (1.2)</option>
-              <option value="1.375" ${Number(state.calcProfile.activityFactor) === 1.375 ? "selected" : ""}>Leggero (1.38)</option>
-              <option value="1.55" ${Number(state.calcProfile.activityFactor) === 1.55 ? "selected" : ""}>Moderato (1.55)</option>
-              <option value="1.725" ${Number(state.calcProfile.activityFactor) === 1.725 ? "selected" : ""}>Attivo (1.73)</option>
-              <option value="1.9" ${Number(state.calcProfile.activityFactor) === 1.9 ? "selected" : ""}>Molto attivo (1.9)</option>
-            </select>
-          </div>
+        </div>
+
+        <div class="space-y-1 text-xs">
+          <label for="calc-activity" class="block text-[#6b655c]">Attività</label>
+          <select id="calc-activity" class="w-full bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3 py-2.5 text-xs sm:text-sm text-[#1f1d1a]">
+            ${activityOptions
+              .map(
+                (opt) =>
+                  `<option value="${opt.val}" ${Math.abs(Number(opt.val) - Number(currentActObj.val)) < 0.01 ? "selected" : ""}>${opt.label}</option>`
+              )
+              .join("")}
+          </select>
+          <p class="text-[11px] text-[#7a746b]">${currentActObj.label}</p>
         </div>
 
         <div class="grid grid-cols-3 gap-2 text-xs">
@@ -871,11 +906,31 @@ function renderMacro() {
           </div>
         </div>
 
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <button id="btn-apply-calc-plan" type="button" class="px-4 py-2 rounded-xl bg-[#a97824] hover:bg-[#91651b] text-white text-xs font-semibold transition">
-            Salva Profilo & Applica a ${state.selectedDay}
-          </button>
-          <span id="calc-apply-msg" class="text-xs text-[#4f7748] font-semibold"></span>
+        <div class="space-y-2.5 pt-0.5">
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <span class="text-[#6b655c] font-medium">Applica calorie a:</span>
+            <button data-apply-scope="day" type="button" class="px-3 py-1.5 rounded-xl font-semibold border transition ${
+              state.applyScope === "day"
+                ? "bg-[#5e4b25] text-white border-[#5e4b25]"
+                : "bg-[#fbfaf8] text-[#5e4b25] border-[#e2dbd0]"
+            }">Solo ${state.selectedDay}</button>
+            <button data-apply-scope="week" type="button" class="px-3 py-1.5 rounded-xl font-semibold border transition ${
+              state.applyScope === "week"
+                ? "bg-[#5e4b25] text-white border-[#5e4b25]"
+                : "bg-[#fbfaf8] text-[#5e4b25] border-[#e2dbd0]"
+            }">Tutta la settimana (Lun–Dom)</button>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <button id="btn-apply-calc-plan" type="button" class="px-4 py-2 rounded-xl bg-[#a97824] hover:bg-[#91651b] text-white text-xs font-semibold transition">
+              ${
+                state.applyScope === "week"
+                  ? "Salva Profilo & Applica a Tutta la Settimana"
+                  : `Salva Profilo & Applica a ${state.selectedDay}`
+              }
+            </button>
+            <span id="calc-apply-msg" class="text-xs text-[#4f7748] font-semibold"></span>
+          </div>
         </div>
       </div>
 
@@ -930,6 +985,14 @@ function renderMacro() {
     };
   });
 
+  document.querySelectorAll("[data-apply-scope]").forEach((btn) => {
+    btn.onclick = () => {
+      readCalcInputs();
+      state.applyScope = btn.dataset.applyScope === "week" ? "week" : "day";
+      renderMacro();
+    };
+  });
+
   const applyBtn = document.getElementById("btn-apply-calc-plan");
   if (applyBtn) {
     applyBtn.onclick = async () => {
@@ -947,7 +1010,12 @@ function renderMacro() {
         fat_g: updated.fatG
       };
 
-      await saveDailyTargetKcal(state.selectedDay, updated.computedKcal);
+      if (state.applyScope === "week") {
+        await Promise.all(ALL_DAY_KEYS.map((dk) => saveDailyTargetKcal(dk, updated.computedKcal)));
+      } else {
+        await saveDailyTargetKcal(state.selectedDay, updated.computedKcal);
+      }
+
       if (state.target.id) {
         await db
           .from("user_targets")
@@ -960,12 +1028,13 @@ function renderMacro() {
           .eq("id", state.target.id);
       }
 
+      const scopeText = state.applyScope === "week" ? "tutta la settimana" : state.selectedDay;
       renderMacro();
       const afterMsg = document.getElementById("calc-apply-msg");
       if (afterMsg) {
         afterMsg.textContent = profErr
-          ? `Salvato in locale. Obiettivo: ${updated.computedKcal} kcal.`
-          : `Profilo salvato! Impostati ${updated.computedKcal} kcal (P ${updated.proteinG}g · C ${updated.carbsG}g · G ${updated.fatG}g).`;
+          ? `Salvato in locale (${scopeText}): ${updated.computedKcal} kcal.`
+          : `Applicato a ${scopeText}: ${updated.computedKcal} kcal (P ${updated.proteinG}g · C ${updated.carbsG}g · G ${updated.fatG}g).`;
       }
     };
   }
