@@ -3,48 +3,66 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Piano Alimentare & Macro</title>
-  <link rel="manifest" href="manifest.json" />
-  <meta name="theme-color" content="#0f172a" />
+  <title>MyFoodPlanner</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,600;6..72,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #fbfaf8;
+      color: #1f1d1a;
+    }
+    .font-editorial {
+      font-family: 'Newsreader', Georgia, serif;
+    }
+  </style>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen">
+<body class="min-h-screen bg-[#fbfaf8] text-[#1f1d1a] antialiased">
+
   <div id="auth-screen" class="min-h-screen flex items-center justify-center p-4">
-    <div class="w-full max-w-sm bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
-      <h1 class="text-xl font-bold text-center">Piano Alimentare</h1>
-      <p class="text-xs text-slate-400 text-center">Accedi o registrati con email e password</p>
-      <input id="auth-email" type="email" placeholder="Email" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm text-white" />
-      <input id="auth-password" type="password" placeholder="Password (min. 6 caratteri)" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm text-white" />
-      <div class="flex gap-2">
-        <button id="btn-login" type="button" class="flex-1 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-sm font-semibold">Accedi</button>
-        <button id="btn-signup" type="button" class="flex-1 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-sm font-semibold">Registrati</button>
+    <div class="w-full max-w-md bg-white border border-[#e7e2da] rounded-2xl p-6 space-y-4 shadow-xs">
+      <div class="space-y-1">
+        <h1 class="font-editorial text-3xl font-bold tracking-tight text-[#1f1d1a]">MyFoodPlanner</h1>
+        <p class="text-sm text-[#6b655c]">Sincronizzato con il tuo account</p>
       </div>
-      <p id="auth-msg" class="text-xs text-center text-amber-300 min-h-4"></p>
+      <div class="space-y-2.5">
+        <input id="auth-email" type="email" placeholder="Email" class="w-full bg-[#fbfaf8] border border-[#dfd8ce] rounded-xl px-3.5 py-2.5 text-sm text-[#1f1d1a] placeholder-[#9a9389] focus:outline-none focus:border-[#b35329]" />
+        <input id="auth-password" type="password" placeholder="Password (min. 6 caratteri)" class="w-full bg-[#fbfaf8] border border-[#dfd8ce] rounded-xl px-3.5 py-2.5 text-sm text-[#1f1d1a] placeholder-[#9a9389] focus:outline-none focus:border-[#b35329]" />
+      </div>
+      <div class="flex gap-2.5 pt-1">
+        <button id="btn-login" type="button" class="flex-1 bg-[#b35329] hover:bg-[#9c4620] text-white font-semibold py-2.5 px-4 rounded-xl text-sm transition">Accedi</button>
+        <button id="btn-signup" type="button" class="flex-1 bg-[#f4efe8] hover:bg-[#eae2d7] text-[#1f1d1a] border border-[#dfd8ce] font-semibold py-2.5 px-4 rounded-xl text-sm transition">Registrati</button>
+      </div>
+      <p id="auth-msg" class="text-xs text-[#b35329] min-h-4"></p>
     </div>
   </div>
 
   <div id="app-screen" class="hidden pb-24">
-    <header class="sticky top-0 z-20 bg-slate-900/95 border-b border-slate-800 px-4 py-3 flex items-center justify-between">
+    <header class="max-w-3xl mx-auto px-4 pt-6 pb-3 flex items-start justify-between gap-3">
       <div>
-        <h1 class="font-bold text-base">MacroPlanner</h1>
-        <p id="header-week-kcal" class="text-xs text-slate-400"></p>
+        <h1 class="font-editorial text-3xl sm:text-4xl font-bold tracking-tight text-[#1f1d1a] leading-tight">MyFoodPlanner</h1>
+        <p id="header-week-kcal" class="text-sm text-[#6b655c] mt-0.5">Sincronizzato con il tuo account</p>
       </div>
-      <button id="btn-logout" type="button" class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-lg">Esci</button>
+      <button id="btn-logout" type="button" class="px-3.5 py-1.5 rounded-xl bg-white hover:bg-[#f4efe8] border border-[#e7e2da] text-xs font-semibold text-[#5c564d] shrink-0">Esci</button>
     </header>
 
-    <nav class="flex overflow-x-auto gap-1 px-3 py-2 bg-slate-900 border-b border-slate-800">
-      <button data-tab="dashboard" type="button" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-600 text-white">Dashboard</button>
-      <button data-tab="planner" type="button" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-medium text-slate-300">Piano</button>
-      <button data-tab="recipes" type="button" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-medium text-slate-300">Ricette</button>
-      <button data-tab="shopping" type="button" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-medium text-slate-300">Spesa</button>
-      <button data-tab="weekly-foods" type="button" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-medium text-slate-300">Alimenti</button>
-      <button data-tab="supplements" type="button" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-medium text-slate-300">Integratori</button>
+    <nav class="max-w-3xl mx-auto px-4 py-2">
+      <div class="bg-white border border-[#e7e2da] rounded-2xl p-2 flex overflow-x-auto gap-2">
+        <button data-tab="planner" type="button" class="tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition">Piano</button>
+        <button data-tab="shopping" type="button" class="tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition">Spesa</button>
+        <button data-tab="weekly-foods" type="button" class="tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition">Alimenti</button>
+        <button data-tab="recipes" type="button" class="tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition">Ricette</button>
+        <button data-tab="dashboard" type="button" class="tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition">Macro</button>
+        <button data-tab="supplements" type="button" class="tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition">Integratori</button>
+      </div>
     </nav>
 
-    <main id="content-area" class="max-w-4xl mx-auto p-4"></main>
+    <main id="content-area" class="max-w-3xl mx-auto px-4 pt-2"></main>
   </div>
 
-  <script src="app.js?v=3e"></script>
+  <script src="app.js?v=3f"></script>
 </body>
 </html>
