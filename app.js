@@ -233,6 +233,7 @@ const state = {
   selectedDay: getCurrentDayObj().key,
   selectedDate: getTodayISO(),
   foodSearch: "",
+  foodGroupBy: "none",
   shoppingFilter: "",
   shoppingGroupBy: "store",
   draftIngredients: [],
@@ -1596,6 +1597,7 @@ function renderShopping() {
 
 function renderFoods() {
   const q = state.foodSearch.trim().toLowerCase();
+  const groupByCategory = state.foodGroupBy === "category";
   const filtered = q
     ? state.foods.filter(
         (f) =>
@@ -1605,6 +1607,63 @@ function renderFoods() {
           (f.store || "").toLowerCase().includes(q)
       )
     : state.foods;
+
+  function renderFoodRow(f) {
+    const extra = [f.brand, f.store ? `🛒 ${f.store}` : ""].filter(Boolean).join(" · ");
+    return `
+      <div class="flex items-center justify-between bg-[#fbfaf8] border border-[#ece6dc] rounded-xl px-3.5 py-2.5 text-xs gap-2">
+        <div>
+          <div class="font-semibold text-sm text-[#1f1d1a]">${foodIcon(f.category)} ${f.name} <span class="text-xs font-normal text-[#6b655c]">· ${f.category || "Altro"}</span></div>
+          <div class="text-[#6b655c]">${Math.round(Number(f.kcal_100g) || 0)} kcal · P ${Number(f.protein_100g) || 0}g · C ${Number(f.carbs_100g) || 0}g · G ${Number(f.fat_100g) || 0}g / 100g${extra ? ` · ${extra}` : ""}</div>
+        </div>
+        <button data-del-food="${f.id}" type="button" class="text-[#b35329] hover:underline font-semibold shrink-0">Elimina</button>
+      </div>
+    `;
+  }
+
+  let catalogHtml = "";
+  if (filtered.length === 0) {
+    catalogHtml = `<p class="text-sm text-[#7a746b]">Nessun alimento trovato.</p>`;
+  } else if (!groupByCategory) {
+    catalogHtml = `<div class="space-y-2">${filtered.map(renderFoodRow).join("")}</div>`;
+  } else {
+    const grouped = new Map();
+    filtered.forEach((f) => {
+      const cat = (f.category || "Altro").trim() || "Altro";
+      if (!grouped.has(cat)) grouped.set(cat, []);
+      grouped.get(cat).push(f);
+    });
+
+    const orderedCats = Array.from(grouped.keys()).sort((a, b) => {
+      const ia = CATEGORIES.indexOf(a);
+      const ib = CATEGORIES.indexOf(b);
+      if (ia !== -1 && ib !== -1) return ia - ib;
+      if (ia !== -1) return -1;
+      if (ib !== -1) return 1;
+      return a.localeCompare(b);
+    });
+
+    catalogHtml = `
+      <div class="space-y-3.5">
+        ${orderedCats
+          .map((cat) => {
+            const items = grouped.get(cat) || [];
+            return `
+              <div class="bg-[#fbfaf8] border border-[#e7e2da] rounded-xl p-3.5 space-y-2">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="font-editorial text-lg font-bold text-[#4f3e78]">${foodIcon(cat)} ${cat}</span>
+                  <span class="text-[#6b655c] font-semibold">${items.length} ${items.length === 1 ? "voce" : "voci"}</span>
+                </div>
+                <div class="space-y-2">
+                  ${items.map(renderFoodRow).join("")}
+                </div>
+              </div>
+            `;
+          })
+          .join("")}
+      </div>
+    `;
+  }
 
   contentEl.innerHTML = `
     <div class="space-y-4">
@@ -1632,33 +1691,29 @@ function renderFoods() {
       </div>
 
       <div class="bg-white border border-[#e7e2da] rounded-2xl p-5 space-y-3">
-        <div class="flex items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
           <h2 class="font-editorial text-xl font-bold text-[#1f1d1a]">Catalogo Alimenti (${filtered.length})</h2>
-          <input id="food-search" type="search" value="${state.foodSearch}" placeholder="Cerca alimento..." class="bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3 py-1.5 text-xs text-[#1f1d1a] w-44 sm:w-60" />
+          <div class="flex flex-wrap items-center gap-2">
+            <button data-food-group="none" type="button" class="px-3 py-1.5 rounded-xl text-xs font-semibold transition ${
+              !groupByCategory ? "bg-[#6d599b] text-white" : "bg-[#ece8f5] text-[#4f3e78]"
+            }">Lista</button>
+            <button data-food-group="category" type="button" class="px-3 py-1.5 rounded-xl text-xs font-semibold transition ${
+              groupByCategory ? "bg-[#6d599b] text-white" : "bg-[#ece8f5] text-[#4f3e78]"
+            }">Per Categoria</button>
+            <input id="food-search" type="search" value="${state.foodSearch}" placeholder="Cerca alimento..." class="bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3 py-1.5 text-xs text-[#1f1d1a] w-44 sm:w-52" />
+          </div>
         </div>
-        <div class="space-y-2">
-          ${
-            filtered.length === 0
-              ? `<p class="text-sm text-[#7a746b]">Nessun alimento trovato.</p>`
-              : filtered
-                  .map((f) => {
-                    const extra = [f.brand, f.store ? `🛒 ${f.store}` : ""].filter(Boolean).join(" · ");
-                    return `
-                  <div class="flex items-center justify-between bg-[#fbfaf8] border border-[#ece6dc] rounded-xl px-3.5 py-2.5 text-xs gap-2">
-                    <div>
-                      <div class="font-semibold text-sm text-[#1f1d1a]">${foodIcon(f.category)} ${f.name} <span class="text-xs font-normal text-[#6b655c]">· ${f.category || "Altro"}</span></div>
-                      <div class="text-[#6b655c]">${Math.round(Number(f.kcal_100g) || 0)} kcal · P ${Number(f.protein_100g) || 0}g · C ${Number(f.carbs_100g) || 0}g · G ${Number(f.fat_100g) || 0}g / 100g${extra ? ` · ${extra}` : ""}</div>
-                    </div>
-                    <button data-del-food="${f.id}" type="button" class="text-[#b35329] hover:underline font-semibold shrink-0">Elimina</button>
-                  </div>
-                `;
-                  })
-                  .join("")
-          }
-        </div>
+        ${catalogHtml}
       </div>
     </div>
   `;
+
+  document.querySelectorAll("[data-food-group]").forEach((btn) => {
+    btn.onclick = () => {
+      state.foodGroupBy = btn.dataset.foodGroup === "category" ? "category" : "none";
+      renderFoods();
+    };
+  });
 
   document.getElementById("food-search").oninput = (e) => {
     state.foodSearch = e.target.value;
