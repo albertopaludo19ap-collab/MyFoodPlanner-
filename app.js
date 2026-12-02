@@ -12,17 +12,34 @@ const DAYS = [
 ];
 const ALL_DAY_KEYS = DAYS.map((d) => d.key);
 const MEALS = ["Colazione", "Pranzo", "Cena", "Spuntino", "Spuntino Extra"];
-const CATEGORIES = ["Cereali", "Carne", "Pesce", "Latticini", "Legumi", "Frutta", "Verdura", "Altro"];
+const CATEGORIES = [
+  "Cereali",
+  "Carne",
+  "Pesce",
+  "Uova",
+  "Latticini",
+  "Legumi",
+  "Frutta",
+  "Frutta secca",
+  "Verdura",
+  "Salse",
+  "Dolci / Dolcificanti",
+  "Altro"
+];
 const TIMINGS = ["Mattina", "Pre-workout", "Post-workout", "Pasti", "Sera", "Giornaliero"];
 
 const CATEGORY_ICONS = {
   Cereali: "🌾",
   Carne: "🥩",
   Pesce: "🐟",
+  Uova: "🥚",
   Latticini: "🥛",
   Legumi: "🫘",
   Frutta: "🍎",
+  "Frutta secca": "🥜",
   Verdura: "🥦",
+  Salse: "🍶",
+  "Dolci / Dolcificanti": "🍪",
   Altro: "🍽️"
 };
 
@@ -234,6 +251,12 @@ const state = {
   selectedDate: getTodayISO(),
   foodSearch: "",
   foodGroupBy: "none",
+  compOpen: true,
+  compBaseFoodId: "",
+  compBaseGrams: 70,
+  compTargetFoodId: "",
+  compMetric: "kcal",
+  compScope: "all",
   shoppingFilter: "",
   shoppingGroupBy: "store",
   draftIngredients: [],
@@ -1595,6 +1618,370 @@ function renderShopping() {
   };
 }
 
+function getMetricPer100(food, metric) {
+  if (!food) return 0;
+  if (metric === "protein") return Number(food.protein_100g) || 0;
+  if (metric === "carbs") return Number(food.carbs_100g) || 0;
+  if (metric === "fat") return Number(food.fat_100g) || 0;
+  return Number(food.kcal_100g) || 0;
+}
+
+function computeFoodEquivalence(baseFood, baseGrams, targetFood, metric) {
+  if (!baseFood || !targetFood || baseGrams <= 0) return null;
+  const baseVal100 = getMetricPer100(baseFood, metric);
+  const targetVal100 = getMetricPer100(targetFood, metric);
+  if (baseVal100 <= 0 || targetVal100 <= 0) return null;
+
+  const totalMetricAmount = (baseVal100 * baseGrams) / 100;
+  const eqGrams = (totalMetricAmount / targetVal100) * 100;
+  const factor = eqGrams / 100;
+
+  return {
+    grams: Math.round(eqGrams),
+    exactGrams: eqGrams,
+    kcal: Math.round((Number(targetFood.kcal_100g) || 0) * factor),
+    p: Number(((Number(targetFood.protein_100g) || 0) * factor).toFixed(1)),
+    c: Number(((Number(targetFood.carbs_100g) || 0) * factor).toFixed(1)),
+    g: Number(((Number(targetFood.fat_100g) || 0) * factor).toFixed(1))
+  };
+}
+
+function renderComparatorBodyContent(baseFood, baseGrams, targetFood, otherFoods, metric, scope) {
+  const metricLabels = {
+    kcal: "Calorie (kcal)",
+    carbs: "Carboidrati (g)",
+    protein: "Proteine (g)",
+    fat: "Grassi (g)"
+  };
+
+  const safeGrams = Math.max(0, Number(baseGrams) || 0);
+  const baseFactor = safeGrams / 100;
+  const baseTotals = {
+    kcal: Math.round((Number(baseFood.kcal_100g) || 0) * baseFactor),
+    p: Number(((Number(baseFood.protein_100g) || 0) * baseFactor).toFixed(1)),
+    c: Number(((Number(baseFood.carbs_100g) || 0) * baseFactor).toFixed(1)),
+    g: Number(((Number(baseFood.fat_100g) || 0) * baseFactor).toFixed(1))
+  };
+
+  const directEq = safeGrams > 0 ? computeFoodEquivalence(baseFood, safeGrams, targetFood, metric) : null;
+
+  const listCandidates =
+    scope === "same-cat"
+      ? otherFoods.filter((f) => (f.category || "Altro") === (baseFood.category || "Altro"))
+      : otherFoods;
+
+  const listResults =
+    safeGrams > 0
+      ? listCandidates
+          .map((f) => ({ food: f, eq: computeFoodEquivalence(baseFood, safeGrams, f, metric) }))
+          .filter((x) => x.eq !== null)
+      : [];
+
+  return `
+    <div class="space-y-3 pt-1">
+      <div class="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
+        <div class="sm:col-span-2">
+          <label class="block text-[#6b655c] mb-1">Alimento di partenza (qualsiasi categoria)</label>
+          <select id="comp-base-food" class="w-full bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3 py-2 text-sm text-[#1f1d1a]">
+            ${state.foods
+              .map(
+                (f) =>
+                  `<option value="${f.id}" ${String(f.id) === String(baseFood.id) ? "selected" : ""}>${foodIcon(f.category)} ${f.name} (${f.category || "Altro"})</option>`
+              )
+              .join("")}
+          </select>
+        </div>
+        <div>
+          <label class="block text-[#6b655c] mb-1">Grammi</label>
+          <input id="comp-base-grams" type="number" min="1" step="1" value="${baseGrams}" class="w-full bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3 py-2 text-sm text-[#1f1d1a]" />
+        </div>
+        <div>
+          <label class="block text-[#6b655c] mb-1">Confronta a parità di</label>
+          <select id="comp-metric" class="w-full bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3 py-2 text-sm text-[#1f1d1a]">
+            ${Object.entries(metricLabels)
+              .map(
+                ([k, lbl]) =>
+                  `<option value="${k}" ${k === metric ? "selected" : ""}>${lbl}</option>`
+              )
+              .join("")}
+          </select>
+        </div>
+      </div>
+
+      <div id="comp-base-summary" class="bg-[#ece8f5]/60 border border-[#dcd4ee] rounded-xl px-3.5 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2">
+        <span class="font-semibold text-[#4f3e78]">${foodIcon(baseFood.category)} ${safeGrams}g di ${baseFood.name}</span>
+        <span class="text-[#1f1d1a] font-medium">${baseTotals.kcal} kcal · P ${baseTotals.p}g · C ${baseTotals.c}g · G ${baseTotals.g}g</span>
+      </div>
+
+      <div class="bg-[#fbfaf8] border border-[#ece6dc] rounded-xl p-3.5 space-y-2.5">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 items-end text-xs">
+          <div>
+            <label class="block text-[#6b655c] mb-1">Confronta direttamente con (es. legumi, cereali, ecc.)</label>
+            <select id="comp-target-food" class="w-full bg-white border border-[#e5dfd5] rounded-xl px-3 py-2 text-sm text-[#1f1d1a]">
+              ${otherFoods
+                .map(
+                  (f) =>
+                    `<option value="${f.id}" ${String(f.id) === String(targetFood.id) ? "selected" : ""}>${foodIcon(f.category)} ${f.name} (${f.category || "Altro"})</option>`
+                )
+                .join("")}
+            </select>
+          </div>
+          <div id="comp-direct-result" class="bg-white border border-[#e5dfd5] rounded-xl px-3.5 py-2">
+            ${
+              safeGrams <= 0
+                ? `<div class="text-xs text-[#6b655c]">Inserisci una grammatura maggiore di 0.</div>`
+                : directEq
+                  ? `<div class="text-xs text-[#6b655c]">Equivale a</div>
+                     <div class="text-base font-bold text-[#6d599b]">${directEq.grams}g di ${targetFood.name}</div>
+                     <div class="text-[11px] text-[#6b655c]">${directEq.kcal} kcal · P ${directEq.p}g · C ${directEq.c}g · G ${directEq.g}g</div>`
+                  : `<div class="text-xs text-[#b35329]">Impossibile confrontare su questo nutriente (valore pari a 0).</div>`
+            }
+          </div>
+        </div>
+      </div>
+
+      <div id="comp-list-section" class="space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span class="font-semibold text-[#4f3e78]">
+            ${
+              scope === "same-cat"
+                ? `Equivalenze in ${foodIcon(baseFood.category)} ${baseFood.category || "Altro"}:`
+                : `Tutte le equivalenze disponibili (${listResults.length}):`
+            }
+          </span>
+          <div class="flex gap-1.5">
+            <button data-comp-scope="all" type="button" class="px-2.5 py-1 rounded-lg font-semibold transition ${
+              scope === "all" ? "bg-[#6d599b] text-white" : "bg-[#ece8f5] text-[#4f3e78]"
+            }">Tutte le categorie</button>
+            <button data-comp-scope="same-cat" type="button" class="px-2.5 py-1 rounded-lg font-semibold transition ${
+              scope === "same-cat" ? "bg-[#6d599b] text-white" : "bg-[#ece8f5] text-[#4f3e78]"
+            }">Stessa categoria</button>
+          </div>
+        </div>
+        ${
+          listResults.length === 0
+            ? `<p class="text-xs text-[#6b655c]">Nessun altro alimento confrontabile con questo criterio.</p>`
+            : `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-80 overflow-y-auto pr-0.5">
+                ${listResults
+                  .map(
+                    ({ food, eq }) => `
+                      <div class="flex items-center justify-between bg-[#fbfaf8] border border-[#ece6dc] rounded-xl px-3 py-2 text-xs gap-2">
+                        <div class="min-w-0">
+                          <div class="font-semibold text-[#1f1d1a] truncate">${foodIcon(food.category)} ${food.name} <span class="font-normal text-[#6b655c]">· ${food.category || "Altro"}</span></div>
+                          <div class="text-[11px] text-[#6b655c]">${eq.kcal} kcal · P ${eq.p}g · C ${eq.c}g · G ${eq.g}g</div>
+                        </div>
+                        <span class="px-2.5 py-1 rounded-lg bg-[#ece8f5] text-[#4f3e78] font-bold shrink-0">${eq.grams}g</span>
+                      </div>
+                    `
+                  )
+                  .join("")}
+              </div>`
+        }
+      </div>
+    </div>
+  `;
+}
+
+function buildComparatorHtml() {
+  if (state.foods.length < 2) {
+    return `
+      <div class="bg-white border border-[#e7e2da] rounded-2xl p-5 space-y-2">
+        <h2 class="font-editorial text-xl font-bold text-[#6d599b]">⚖️ Comparatore Equivalenze</h2>
+        <p class="text-xs text-[#6b655c]">Aggiungi almeno 2 alimenti nel catalogo (es. Pasta integrale, Gnocchi di patate, Patate, Lenticchie o Ceci) per calcolare le porzioni equivalenti.</p>
+      </div>
+    `;
+  }
+
+  const baseFood =
+    state.foods.find((f) => String(f.id) === String(state.compBaseFoodId)) || state.foods[0];
+  state.compBaseFoodId = String(baseFood.id);
+
+  const otherFoods = state.foods.filter((f) => String(f.id) !== String(baseFood.id));
+  const targetFood =
+    otherFoods.find((f) => String(f.id) === String(state.compTargetFoodId)) || otherFoods[0];
+  state.compTargetFoodId = String(targetFood.id);
+
+  const baseGrams = state.compBaseGrams === "" ? "" : Math.max(0, Number(state.compBaseGrams) || 0);
+  const metric = state.compMetric || "kcal";
+  const scope = state.compScope === "same-cat" ? "same-cat" : "all";
+
+  return `
+    <div id="comparator-card" class="bg-white border border-[#e7e2da] rounded-2xl p-5 space-y-3.5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="font-editorial text-2xl font-bold text-[#6d599b]">⚖️ Comparatore Equivalenze</h2>
+          <p class="text-xs text-[#6b655c]">Modifica i grammi e confronta qualsiasi alimento (cereali, legumi, carne, pesce, latticini, ecc.).</p>
+        </div>
+        <button id="btn-toggle-comp" type="button" class="px-3 py-1.5 rounded-xl bg-[#ece8f5] hover:bg-[#e1dbf0] text-[#4f3e78] text-xs font-semibold transition">
+          ${state.compOpen ? "Nascondi" : "Apri"}
+        </button>
+      </div>
+
+      <div id="comparator-body">
+        ${state.compOpen ? renderComparatorBodyContent(baseFood, baseGrams, targetFood, otherFoods, metric, scope) : ""}
+      </div>
+    </div>
+  `;
+}
+
+function bindComparatorEvents() {
+  const toggleCompBtn = document.getElementById("btn-toggle-comp");
+  if (toggleCompBtn) {
+    toggleCompBtn.onclick = () => {
+      state.compOpen = !state.compOpen;
+      renderFoods();
+    };
+  }
+
+  function refreshComparatorInPlace() {
+    const bodyEl = document.getElementById("comparator-body");
+    if (!bodyEl || state.foods.length < 2) return;
+    const baseFood =
+      state.foods.find((f) => String(f.id) === String(state.compBaseFoodId)) || state.foods[0];
+    state.compBaseFoodId = String(baseFood.id);
+    const otherFoods = state.foods.filter((f) => String(f.id) !== String(baseFood.id));
+    const targetFood =
+      otherFoods.find((f) => String(f.id) === String(state.compTargetFoodId)) || otherFoods[0];
+    state.compTargetFoodId = String(targetFood.id);
+
+    const gramsInp = document.getElementById("comp-base-grams");
+    const caretPos = gramsInp ? gramsInp.selectionStart : null;
+    const rawGramsVal = gramsInp ? gramsInp.value : String(state.compBaseGrams);
+
+    bodyEl.innerHTML = renderComparatorBodyContent(
+      baseFood,
+      rawGramsVal === "" ? "" : (Number(rawGramsVal) || 0),
+      targetFood,
+      otherFoods,
+      state.compMetric || "kcal",
+      state.compScope === "same-cat" ? "same-cat" : "all"
+    );
+    bindComparatorEvents();
+
+    const nextGramsInp = document.getElementById("comp-base-grams");
+    if (nextGramsInp && document.activeElement !== nextGramsInp && caretPos !== null) {
+      nextGramsInp.focus();
+      try {
+        const len = nextGramsInp.value.length;
+        const pos = Math.min(caretPos, len);
+        nextGramsInp.setSelectionRange(pos, pos);
+      } catch (_) {}
+    }
+  }
+
+  const compBaseSel = document.getElementById("comp-base-food");
+  if (compBaseSel) {
+    compBaseSel.onchange = (e) => {
+      state.compBaseFoodId = e.target.value;
+      if (String(state.compTargetFoodId) === String(state.compBaseFoodId)) {
+        const alt = state.foods.find((f) => String(f.id) !== String(state.compBaseFoodId));
+        if (alt) state.compTargetFoodId = String(alt.id);
+      }
+      refreshComparatorInPlace();
+    };
+  }
+
+  const compGramsInp = document.getElementById("comp-base-grams");
+  if (compGramsInp) {
+    compGramsInp.oninput = (e) => {
+      const raw = e.target.value;
+      state.compBaseGrams = raw === "" ? "" : Math.max(0, Number(raw) || 0);
+      const baseFood =
+        state.foods.find((f) => String(f.id) === String(state.compBaseFoodId)) || state.foods[0];
+      const otherFoods = state.foods.filter((f) => String(f.id) !== String(baseFood.id));
+      const targetFood =
+        otherFoods.find((f) => String(f.id) === String(state.compTargetFoodId)) || otherFoods[0];
+      const safeGrams = raw === "" ? 0 : Math.max(0, Number(raw) || 0);
+      const metric = state.compMetric || "kcal";
+      const scope = state.compScope === "same-cat" ? "same-cat" : "all";
+
+      const baseFactor = safeGrams / 100;
+      const baseTotals = {
+        kcal: Math.round((Number(baseFood.kcal_100g) || 0) * baseFactor),
+        p: Number(((Number(baseFood.protein_100g) || 0) * baseFactor).toFixed(1)),
+        c: Number(((Number(baseFood.carbs_100g) || 0) * baseFactor).toFixed(1)),
+        g: Number(((Number(baseFood.fat_100g) || 0) * baseFactor).toFixed(1))
+      };
+      const summaryEl = document.getElementById("comp-base-summary");
+      if (summaryEl) {
+        summaryEl.innerHTML = `
+          <span class="font-semibold text-[#4f3e78]">${foodIcon(baseFood.category)} ${safeGrams}g di ${baseFood.name}</span>
+          <span class="text-[#1f1d1a] font-medium">${baseTotals.kcal} kcal · P ${baseTotals.p}g · C ${baseTotals.c}g · G ${baseTotals.g}g</span>
+        `;
+      }
+
+      const directEl = document.getElementById("comp-direct-result");
+      if (directEl) {
+        const directEq = safeGrams > 0 ? computeFoodEquivalence(baseFood, safeGrams, targetFood, metric) : null;
+        directEl.innerHTML =
+          safeGrams <= 0
+            ? `<div class="text-xs text-[#6b655c]">Inserisci una grammatura maggiore di 0.</div>`
+            : directEq
+              ? `<div class="text-xs text-[#6b655c]">Equivale a</div>
+                 <div class="text-base font-bold text-[#6d599b]">${directEq.grams}g di ${targetFood.name}</div>
+                 <div class="text-[11px] text-[#6b655c]">${directEq.kcal} kcal · P ${directEq.p}g · C ${directEq.c}g · G ${directEq.g}g</div>`
+              : `<div class="text-xs text-[#b35329]">Impossibile confrontare su questo nutriente (valore pari a 0).</div>`;
+      }
+
+      const listSec = document.getElementById("comp-list-section");
+      if (listSec) {
+        const listCandidates =
+          scope === "same-cat"
+            ? otherFoods.filter((f) => (f.category || "Altro") === (baseFood.category || "Altro"))
+            : otherFoods;
+        const listResults =
+          safeGrams > 0
+            ? listCandidates
+                .map((f) => ({ food: f, eq: computeFoodEquivalence(baseFood, safeGrams, f, metric) }))
+                .filter((x) => x.eq !== null)
+            : [];
+
+        const gridEl = listSec.querySelector(".grid");
+        if (gridEl && listResults.length > 0) {
+          gridEl.innerHTML = listResults
+            .map(
+              ({ food, eq }) => `
+                <div class="flex items-center justify-between bg-[#fbfaf8] border border-[#ece6dc] rounded-xl px-3 py-2 text-xs gap-2">
+                  <div class="min-w-0">
+                    <div class="font-semibold text-[#1f1d1a] truncate">${foodIcon(food.category)} ${food.name} <span class="font-normal text-[#6b655c]">· ${food.category || "Altro"}</span></div>
+                    <div class="text-[11px] text-[#6b655c]">${eq.kcal} kcal · P ${eq.p}g · C ${eq.c}g · G ${eq.g}g</div>
+                  </div>
+                  <span class="px-2.5 py-1 rounded-lg bg-[#ece8f5] text-[#4f3e78] font-bold shrink-0">${eq.grams}g</span>
+                </div>
+              `
+            )
+            .join("");
+        } else if (safeGrams <= 0) {
+          refreshComparatorInPlace();
+        }
+      }
+    };
+  }
+
+  const compMetricSel = document.getElementById("comp-metric");
+  if (compMetricSel) {
+    compMetricSel.onchange = (e) => {
+      state.compMetric = e.target.value;
+      refreshComparatorInPlace();
+    };
+  }
+
+  const compTargetSel = document.getElementById("comp-target-food");
+  if (compTargetSel) {
+    compTargetSel.onchange = (e) => {
+      state.compTargetFoodId = e.target.value;
+      refreshComparatorInPlace();
+    };
+  }
+
+  document.querySelectorAll("[data-comp-scope]").forEach((btn) => {
+    btn.onclick = () => {
+      state.compScope = btn.dataset.compScope === "same-cat" ? "same-cat" : "all";
+      refreshComparatorInPlace();
+    };
+  });
+}
+
 function renderFoods() {
   const q = state.foodSearch.trim().toLowerCase();
   const groupByCategory = state.foodGroupBy === "category";
@@ -1690,6 +2077,8 @@ function renderFoods() {
         <p id="food-msg" class="text-xs text-[#b35329]"></p>
       </div>
 
+      ${buildComparatorHtml()}
+
       <div class="bg-white border border-[#e7e2da] rounded-2xl p-5 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h2 class="font-editorial text-xl font-bold text-[#1f1d1a]">Catalogo Alimenti (${filtered.length})</h2>
@@ -1707,6 +2096,8 @@ function renderFoods() {
       </div>
     </div>
   `;
+
+  bindComparatorEvents();
 
   document.querySelectorAll("[data-food-group]").forEach((btn) => {
     btn.onclick = () => {
