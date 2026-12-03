@@ -25,6 +25,19 @@
     .font-editorial {
       font-family: 'Cormorant Garamond', Georgia, serif;
     }
+    .season-btn {
+      transition: all 0.15s ease;
+    }
+    .season-btn.is-active {
+      background-color: #b35329;
+      color: #ffffff;
+      border-color: #b35329;
+    }
+    .season-btn:not(.is-active) {
+      background-color: #f4efe8;
+      color: #4c4740;
+      border-color: #e5dfd5;
+    }
   </style>
 </head>
 <body class="min-h-screen bg-[#fbfaf8] text-[#1f1d1a]">
@@ -34,7 +47,7 @@
         <img id="auth-logo-img" src="" alt="MyFoodPlanner" class="w-16 h-16 rounded-2xl object-contain bg-white mx-auto border border-[#e7e2da]" />
         <p class="text-xs font-semibold uppercase tracking-widest text-[#7d5715] pt-1">MyFoodPlanner</p>
         <h1 class="font-editorial text-3xl font-bold text-[#1f1d1a]">Accedi al tuo piano</h1>
-        <p id="header-week-kcal" class="text-xs text-[#6b655c]">Pianifica pasti, macro, spesa e integratori</p>
+        <p id="auth-subtitle" class="text-xs text-[#6b655c]">Pianifica pasti, macro, spesa e integratori</p>
       </div>
 
       <div class="space-y-3">
@@ -75,6 +88,17 @@
         <button id="btn-logout" type="button" class="px-3 py-1.5 rounded-xl bg-[#f4efe8] hover:bg-[#eae2d7] text-[#5c564d] text-xs font-semibold shrink-0">Esci</button>
       </div>
 
+      <div id="season-switcher" class="max-w-3xl mx-auto px-4 pb-2 grid grid-cols-2 gap-2" role="group" aria-label="Seleziona stagione dieta">
+        <button id="btn-season-inverno" data-season="inverno" type="button" class="season-btn is-active py-2 px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5" aria-pressed="true">
+          <span>❄️</span>
+          <span>Dieta Invernale</span>
+        </button>
+        <button id="btn-season-estate" data-season="estate" type="button" class="season-btn py-2 px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5" aria-pressed="false">
+          <span>☀️</span>
+          <span>Dieta Estiva</span>
+        </button>
+      </div>
+
       <nav class="max-w-3xl mx-auto px-4 pb-2.5 flex items-center gap-1.5 overflow-x-auto">
         <button data-tab="dashboard" type="button" class="tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition">Dashboard</button>
         <button data-tab="planner" type="button" class="tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition">Piano</button>
@@ -89,6 +113,6 @@
     <main id="content-area" class="flex-1 max-w-3xl w-full mx-auto px-4 py-5"></main>
   </div>
 
-  <script src="app.js?v=3n"></script>
+  <script src="app.js?v=3o"></script>
 </body>
 </html>
