@@ -1975,7 +1975,21 @@ function renderAi() {
       });
 
       if (error) {
-        state.ai.status = "Errore chiamata funzione: " + (error.message || error);
+        let detail = error.message || String(error);
+        if (error.context) {
+          try {
+            if (typeof error.context.json === "function") {
+              const errJson = await error.context.json();
+              if (errJson?.error) detail = errJson.error;
+            } else if (typeof error.context.text === "function") {
+              const errTxt = await error.context.text();
+              if (errTxt) detail = errTxt;
+            }
+          } catch {
+            // mantiene detail di fallback
+          }
+        }
+        state.ai.status = "Errore chiamata funzione: " + detail;
         renderAi();
         return;
       }
