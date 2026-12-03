@@ -748,14 +748,39 @@ function renderPlanner() {
   const goalKcal = getGoalKcalForDay(state.selectedDay);
   const pct = Math.min(100, Math.round((daySum.kcal / (goalKcal || 1)) * 100));
 
-  const options = [
-    ...state.foods.map((f) => `<option value="food:${f.id}">${foodIcon(f)} ${f.name} (${Math.round(Number(f.kcal_100g) || 0)} kcal/100g)</option>`),
-    ...state.recipes.map((r) => {
-      const ings = state.recipeIngredients.filter((x) => String(x.recipe_id) === String(r.id));
-      const p100 = Math.round(calcIngredientsTotals(ings).per100.kcal);
-      return `<option value="recipe:${r.id}">${RECIPE_ICON} ${r.name} (${p100} kcal/100g)</option>`;
-    })
-  ].join("");
+const groupedFoodOptions = [];
+const knownCats = new Set();
+
+CATEGORIES.forEach((cat) => {
+  const itemsInCat = state.foods.filter((f) => (f.category || "Altro") === cat);
+  if (itemsInCat.length > 0) {
+    knownCats.add(cat);
+    const optsHtml = itemsInCat
+      .map((f) => `<option value="food:${f.id}">${foodIcon(f)} ${f.name} (${Math.round(Number(f.kcal_100g) || 0)} kcal/100g)</option>`)
+      .join("");
+    groupedFoodOptions.push(`<optgroup label="${foodIcon(cat)} ${cat}">${optsHtml}</optgroup>`);
+  }
+});
+
+const otherFoods = state.foods.filter((f) => !knownCats.has(f.category || "Altro"));
+if (otherFoods.length > 0) {
+  const optsHtml = otherFoods
+    .map((f) => `<option value="food:${f.id}">${foodIcon(f)} ${f.name} (${Math.round(Number(f.kcal_100g) || 0)} kcal/100g)</option>`)
+    .join("");
+  groupedFoodOptions.push(`<optgroup label="🍽️ Altro">${optsHtml}</optgroup>`);
+}
+
+const recipeOptions = state.recipes.map((r) => {
+  const ings = state.recipeIngredients.filter((x) => String(x.recipe_id) === String(r.id));
+  const p100 = Math.round(calcIngredientsTotals(ings).per100.kcal);
+  return `<option value="recipe:${r.id}">${RECIPE_ICON} ${r.name} (${p100} kcal/100g)</option>`;
+});
+
+const options = [
+  ...groupedFoodOptions,
+  ...(recipeOptions.length > 0 ? [`<optgroup label="${RECIPE_ICON} Ricette">${recipeOptions.join("")}</optgroup>`] : [])
+].join("");
+
 
   const defaultSource = state.foods[0]
     ? `food:${state.foods[0].id}`
