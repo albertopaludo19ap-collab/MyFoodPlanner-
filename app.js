@@ -43,6 +43,56 @@ const CATEGORY_ICONS = {
   Altro: "🍽️"
 };
 
+const REFERENCE_FOODS = [
+  // Legumi (secchi e cotti/sgocciolati)
+  { id: "ref-lenticchie-secche", name: "Lenticchie secche", category: "Legumi", kcal_100g: 325, protein_100g: 22.7, carbs_100g: 51.1, fat_100g: 1.0, isReference: true },
+  { id: "ref-lenticchie-cotte", name: "Lenticchie lesse/sgocciolate", category: "Legumi", kcal_100g: 116, protein_100g: 9.0, carbs_100g: 20.1, fat_100g: 0.4, isReference: true },
+  { id: "ref-ceci-secchi", name: "Ceci secchi", category: "Legumi", kcal_100g: 343, protein_100g: 20.9, carbs_100g: 46.9, fat_100g: 6.3, isReference: true },
+  { id: "ref-ceci-cotti", name: "Ceci cotti/sgocciolati", category: "Legumi", kcal_100g: 145, protein_100g: 7.5, carbs_100g: 21.0, fat_100g: 2.8, isReference: true },
+  { id: "ref-fagioli-borlotti-cotti", name: "Fagioli borlotti cotti/sgocciolati", category: "Legumi", kcal_100g: 112, protein_100g: 7.4, carbs_100g: 18.2, fat_100g: 0.6, isReference: true },
+  { id: "ref-fagioli-cannellini-cotti", name: "Fagioli cannellini cotti/sgocciolati", category: "Legumi", kcal_100g: 108, protein_100g: 7.8, carbs_100g: 16.9, fat_100g: 0.5, isReference: true },
+  { id: "ref-piselli-surgelati", name: "Piselli surgelati/cotti", category: "Legumi", kcal_100g: 81, protein_100g: 5.4, carbs_100g: 14.5, fat_100g: 0.4, isReference: true },
+  { id: "ref-fave-fresche", name: "Fave fresche", category: "Legumi", kcal_100g: 71, protein_100g: 5.2, carbs_100g: 11.4, fat_100g: 0.4, isReference: true },
+  { id: "ref-edamame", name: "Edamame / Soia verde", category: "Legumi", kcal_100g: 122, protein_100g: 11.9, carbs_100g: 8.9, fat_100g: 5.2, isReference: true },
+
+  // Cereali e tuberi
+  { id: "ref-riso-basmati", name: "Riso basmati crudo", category: "Cereali", kcal_100g: 356, protein_100g: 7.5, carbs_100g: 78.0, fat_100g: 0.9, isReference: true },
+  { id: "ref-riso-cotto", name: "Riso bollito/cotto", category: "Cereali", kcal_100g: 130, protein_100g: 2.7, carbs_100g: 28.0, fat_100g: 0.3, isReference: true },
+  { id: "ref-pasta-semola", name: "Pasta di semola cruda", category: "Cereali", kcal_100g: 355, protein_100g: 12.5, carbs_100g: 71.0, fat_100g: 1.5, isReference: true },
+  { id: "ref-pasta-integrale", name: "Pasta integrale cruda", category: "Cereali", kcal_100g: 342, protein_100g: 13.5, carbs_100g: 65.0, fat_100g: 2.5, isReference: true },
+  { id: "ref-fiocchi-avena", name: "Fiocchi d'avena", category: "Cereali", kcal_100g: 373, protein_100g: 12.5, carbs_100g: 62.0, fat_100g: 7.0, isReference: true },
+  { id: "ref-farro-perlato", name: "Farro perlato crudo", category: "Cereali", kcal_100g: 340, protein_100g: 11.0, carbs_100g: 68.0, fat_100g: 2.0, isReference: true },
+  { id: "ref-pane-comune", name: "Pane comune", category: "Cereali", kcal_100g: 275, protein_100g: 8.5, carbs_100g: 56.0, fat_100g: 1.0, isReference: true },
+  { id: "ref-gallette-riso", name: "Gallette di riso", category: "Cereali", kcal_100g: 385, protein_100g: 7.5, carbs_100g: 82.0, fat_100g: 2.8, isReference: true },
+  { id: "ref-patate", name: "Patate", category: "Cereali", kcal_100g: 77, protein_100g: 2.0, carbs_100g: 17.5, fat_100g: 0.1, isReference: true },
+  { id: "ref-gnocchi-patate", name: "Gnocchi di patate", category: "Cereali", kcal_100g: 155, protein_100g: 4.2, carbs_100g: 33.0, fat_100g: 0.5, isReference: true },
+
+  // Carne, pesce, uova, latticini
+  { id: "ref-petto-pollo", name: "Petto di pollo crudo", category: "Carne", kcal_100g: 110, protein_100g: 23.3, carbs_100g: 0.0, fat_100g: 1.2, isReference: true },
+  { id: "ref-fesa-tacchino", name: "Fesa di tacchino cruda", category: "Carne", kcal_100g: 107, protein_100g: 24.0, carbs_100g: 0.0, fat_100g: 1.0, isReference: true },
+  { id: "ref-manzo-magro", name: "Carne bovina magra", category: "Carne", kcal_100g: 130, protein_100g: 21.5, carbs_100g: 0.0, fat_100g: 4.5, isReference: true },
+  { id: "ref-tonno-naturale", name: "Tonno al naturale sgocciolato", category: "Pesce", kcal_100g: 103, protein_100g: 24.0, carbs_100g: 0.0, fat_100g: 0.8, isReference: true },
+  { id: "ref-salmone-fresco", name: "Salmone fresco", category: "Pesce", kcal_100g: 185, protein_100g: 20.5, carbs_100g: 0.0, fat_100g: 12.0, isReference: true },
+  { id: "ref-merluzzo", name: "Merluzzo / Nasello", category: "Pesce", kcal_100g: 75, protein_100g: 17.0, carbs_100g: 0.0, fat_100g: 0.5, isReference: true },
+  { id: "ref-uova-intere", name: "Uova intere di gallina", category: "Uova", kcal_100g: 143, protein_100g: 12.5, carbs_100g: 0.7, fat_100g: 10.0, isReference: true },
+  { id: "ref-albumi", name: "Albumi d'uovo", category: "Uova", kcal_100g: 48, protein_100g: 10.8, carbs_100g: 0.7, fat_100g: 0.0, isReference: true },
+  { id: "ref-yogurt-greco-0", name: "Yogurt greco 0% grassi", category: "Latticini", kcal_100g: 57, protein_100g: 10.3, carbs_100g: 3.6, fat_100g: 0.0, isReference: true },
+  { id: "ref-fiocchi-latte", name: "Fiocchi di latte magri", category: "Latticini", kcal_100g: 85, protein_100g: 12.0, carbs_100g: 3.0, fat_100g: 2.5, isReference: true },
+  { id: "ref-latte-ps", name: "Latte parzialmente scremato", category: "Latticini", kcal_100g: 46, protein_100g: 3.4, carbs_100g: 4.9, fat_100g: 1.5, isReference: true },
+
+  // Frutta, frutta secca, verdura, salse, dolci
+  { id: "ref-banana", name: "Banana", category: "Frutta", kcal_100g: 89, protein_100g: 1.1, carbs_100g: 22.8, fat_100g: 0.3, isReference: true },
+  { id: "ref-mela", name: "Mela", category: "Frutta", kcal_100g: 52, protein_100g: 0.3, carbs_100g: 13.8, fat_100g: 0.2, isReference: true },
+  { id: "ref-noci", name: "Noci sgusciate", category: "Frutta secca", kcal_100g: 654, protein_100g: 15.2, carbs_100g: 13.7, fat_100g: 65.2, isReference: true },
+  { id: "ref-mandorle", name: "Mandorle", category: "Frutta secca", kcal_100g: 579, protein_100g: 21.2, carbs_100g: 21.6, fat_100g: 49.9, isReference: true },
+  { id: "ref-zucchine", name: "Zucchine", category: "Verdura", kcal_100g: 17, protein_100g: 1.2, carbs_100g: 3.1, fat_100g: 0.3, isReference: true },
+  { id: "ref-broccoli", name: "Broccoli", category: "Verdura", kcal_100g: 34, protein_100g: 2.8, carbs_100g: 6.6, fat_100g: 0.4, isReference: true },
+  { id: "ref-olio-evo", name: "Olio extravergine d'oliva", category: "Salse", kcal_100g: 884, protein_100g: 0.0, carbs_100g: 0.0, fat_100g: 100.0, isReference: true },
+  { id: "ref-passata-pomodoro", name: "Passata di pomodoro", category: "Salse", kcal_100g: 30, protein_100g: 1.3, carbs_100g: 4.8, fat_100g: 0.2, isReference: true },
+  { id: "ref-miele", name: "Miele", category: "Dolci / Dolcificanti", kcal_100g: 304, protein_100g: 0.3, carbs_100g: 82.4, fat_100g: 0.0, isReference: true },
+  { id: "ref-cioccolato-fondente-85", name: "Cioccolato fondente 85%", category: "Dolci / Dolcificanti", kcal_100g: 590, protein_100g: 10.5, carbs_100g: 22.0, fat_100g: 46.0, isReference: true }
+];
+
 const RECIPE_ICON = "🍝";
 
 const TAB_STYLES = {
@@ -257,6 +307,7 @@ const state = {
   compTargetFoodId: "",
   compMetric: "kcal",
   compScope: "all",
+  compIncludeRef: true,
   shoppingFilter: "",
   shoppingGroupBy: "store",
   draftIngredients: [],
@@ -1618,6 +1669,16 @@ function renderShopping() {
   };
 }
 
+function getComparatorPool() {
+  const userList = state.foods.map((f) => ({ ...f, isReference: false }));
+  if (!state.compIncludeRef) return userList;
+  const existingNames = new Set(userList.map((f) => (f.name || "").trim().toLowerCase()));
+  const extraRefs = REFERENCE_FOODS.filter(
+    (rf) => !existingNames.has((rf.name || "").trim().toLowerCase())
+  );
+  return [...userList, ...extraRefs];
+}
+
 function getMetricPer100(food, metric) {
   if (!food) return 0;
   if (metric === "protein") return Number(food.protein_100g) || 0;
@@ -1646,7 +1707,7 @@ function computeFoodEquivalence(baseFood, baseGrams, targetFood, metric) {
   };
 }
 
-function renderComparatorBodyContent(baseFood, baseGrams, targetFood, otherFoods, metric, scope) {
+function renderComparatorBodyContent(pool, baseFood, baseGrams, targetFood, otherFoods, metric, scope) {
   const metricLabels = {
     kcal: "Calorie (kcal)",
     carbs: "Carboidrati (g)",
@@ -1679,14 +1740,22 @@ function renderComparatorBodyContent(baseFood, baseGrams, targetFood, otherFoods
 
   return `
     <div class="space-y-3 pt-1">
+      <div class="flex flex-wrap items-center justify-between gap-2 text-xs bg-[#fbfaf8] border border-[#ece6dc] rounded-xl px-3.5 py-2">
+        <label class="flex items-center gap-2 cursor-pointer select-none font-medium text-[#1f1d1a]">
+          <input id="comp-include-ref" type="checkbox" ${state.compIncludeRef ? "checked" : ""} class="w-4 h-4 accent-[#6d599b] rounded" />
+          <span>Includi cibi di riferimento non presenti nella tua lista (legumi, cereali, ecc.)</span>
+        </label>
+        <span class="text-[11px] text-[#6b655c]">${pool.length} alimenti disponibili</span>
+      </div>
+
       <div class="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
         <div class="sm:col-span-2">
           <label class="block text-[#6b655c] mb-1">Alimento di partenza (qualsiasi categoria)</label>
           <select id="comp-base-food" class="w-full bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3 py-2 text-sm text-[#1f1d1a]">
-            ${state.foods
+            ${pool
               .map(
                 (f) =>
-                  `<option value="${f.id}" ${String(f.id) === String(baseFood.id) ? "selected" : ""}>${foodIcon(f.category)} ${f.name} (${f.category || "Altro"})</option>`
+                  `<option value="${f.id}" ${String(f.id) === String(baseFood.id) ? "selected" : ""}>${foodIcon(f.category)} ${f.name} (${f.category || "Altro"}${f.isReference ? " · base" : ""})</option>`
               )
               .join("")}
           </select>
@@ -1709,7 +1778,7 @@ function renderComparatorBodyContent(baseFood, baseGrams, targetFood, otherFoods
       </div>
 
       <div id="comp-base-summary" class="bg-[#ece8f5]/60 border border-[#dcd4ee] rounded-xl px-3.5 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2">
-        <span class="font-semibold text-[#4f3e78]">${foodIcon(baseFood.category)} ${safeGrams}g di ${baseFood.name}</span>
+        <span class="font-semibold text-[#4f3e78]">${foodIcon(baseFood.category)} ${safeGrams}g di ${baseFood.name}${baseFood.isReference ? " (valori medi)" : ""}</span>
         <span class="text-[#1f1d1a] font-medium">${baseTotals.kcal} kcal · P ${baseTotals.p}g · C ${baseTotals.c}g · G ${baseTotals.g}g</span>
       </div>
 
@@ -1721,7 +1790,7 @@ function renderComparatorBodyContent(baseFood, baseGrams, targetFood, otherFoods
               ${otherFoods
                 .map(
                   (f) =>
-                    `<option value="${f.id}" ${String(f.id) === String(targetFood.id) ? "selected" : ""}>${foodIcon(f.category)} ${f.name} (${f.category || "Altro"})</option>`
+                    `<option value="${f.id}" ${String(f.id) === String(targetFood.id) ? "selected" : ""}>${foodIcon(f.category)} ${f.name} (${f.category || "Altro"}${f.isReference ? " · base" : ""})</option>`
                 )
                 .join("")}
             </select>
@@ -1767,7 +1836,7 @@ function renderComparatorBodyContent(baseFood, baseGrams, targetFood, otherFoods
                     ({ food, eq }) => `
                       <div class="flex items-center justify-between bg-[#fbfaf8] border border-[#ece6dc] rounded-xl px-3 py-2 text-xs gap-2">
                         <div class="min-w-0">
-                          <div class="font-semibold text-[#1f1d1a] truncate">${foodIcon(food.category)} ${food.name} <span class="font-normal text-[#6b655c]">· ${food.category || "Altro"}</span></div>
+                          <div class="font-semibold text-[#1f1d1a] truncate">${foodIcon(food.category)} ${food.name} <span class="font-normal text-[#6b655c]">· ${food.category || "Altro"}${food.isReference ? " · base" : ""}</span></div>
                           <div class="text-[11px] text-[#6b655c]">${eq.kcal} kcal · P ${eq.p}g · C ${eq.c}g · G ${eq.g}g</div>
                         </div>
                         <span class="px-2.5 py-1 rounded-lg bg-[#ece8f5] text-[#4f3e78] font-bold shrink-0">${eq.grams}g</span>
@@ -1783,20 +1852,21 @@ function renderComparatorBodyContent(baseFood, baseGrams, targetFood, otherFoods
 }
 
 function buildComparatorHtml() {
-  if (state.foods.length < 2) {
+  const pool = getComparatorPool();
+  if (pool.length < 2) {
     return `
       <div class="bg-white border border-[#e7e2da] rounded-2xl p-5 space-y-2">
         <h2 class="font-editorial text-xl font-bold text-[#6d599b]">⚖️ Comparatore Equivalenze</h2>
-        <p class="text-xs text-[#6b655c]">Aggiungi almeno 2 alimenti nel catalogo (es. Pasta integrale, Gnocchi di patate, Patate, Lenticchie o Ceci) per calcolare le porzioni equivalenti.</p>
+        <p class="text-xs text-[#6b655c]">Attiva l'opzione dei cibi di riferimento o aggiungi almeno 2 alimenti per confrontare le porzioni.</p>
       </div>
     `;
   }
 
   const baseFood =
-    state.foods.find((f) => String(f.id) === String(state.compBaseFoodId)) || state.foods[0];
+    pool.find((f) => String(f.id) === String(state.compBaseFoodId)) || pool[0];
   state.compBaseFoodId = String(baseFood.id);
 
-  const otherFoods = state.foods.filter((f) => String(f.id) !== String(baseFood.id));
+  const otherFoods = pool.filter((f) => String(f.id) !== String(baseFood.id));
   const targetFood =
     otherFoods.find((f) => String(f.id) === String(state.compTargetFoodId)) || otherFoods[0];
   state.compTargetFoodId = String(targetFood.id);
@@ -1810,7 +1880,7 @@ function buildComparatorHtml() {
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 class="font-editorial text-2xl font-bold text-[#6d599b]">⚖️ Comparatore Equivalenze</h2>
-          <p class="text-xs text-[#6b655c]">Modifica i grammi e confronta qualsiasi alimento (cereali, legumi, carne, pesce, latticini, ecc.).</p>
+          <p class="text-xs text-[#6b655c]">Confronta i tuoi alimenti e anche quelli non ancora salvati nella tua lista (legumi, cereali, ecc.).</p>
         </div>
         <button id="btn-toggle-comp" type="button" class="px-3 py-1.5 rounded-xl bg-[#ece8f5] hover:bg-[#e1dbf0] text-[#4f3e78] text-xs font-semibold transition">
           ${state.compOpen ? "Nascondi" : "Apri"}
@@ -1818,7 +1888,7 @@ function buildComparatorHtml() {
       </div>
 
       <div id="comparator-body">
-        ${state.compOpen ? renderComparatorBodyContent(baseFood, baseGrams, targetFood, otherFoods, metric, scope) : ""}
+        ${state.compOpen ? renderComparatorBodyContent(pool, baseFood, baseGrams, targetFood, otherFoods, metric, scope) : ""}
       </div>
     </div>
   `;
@@ -1835,11 +1905,17 @@ function bindComparatorEvents() {
 
   function refreshComparatorInPlace() {
     const bodyEl = document.getElementById("comparator-body");
-    if (!bodyEl || state.foods.length < 2) return;
+    if (!bodyEl) return;
+    const pool = getComparatorPool();
+    if (pool.length < 2) {
+      renderFoods();
+      return;
+    }
+
     const baseFood =
-      state.foods.find((f) => String(f.id) === String(state.compBaseFoodId)) || state.foods[0];
+      pool.find((f) => String(f.id) === String(state.compBaseFoodId)) || pool[0];
     state.compBaseFoodId = String(baseFood.id);
-    const otherFoods = state.foods.filter((f) => String(f.id) !== String(baseFood.id));
+    const otherFoods = pool.filter((f) => String(f.id) !== String(baseFood.id));
     const targetFood =
       otherFoods.find((f) => String(f.id) === String(state.compTargetFoodId)) || otherFoods[0];
     state.compTargetFoodId = String(targetFood.id);
@@ -1849,6 +1925,7 @@ function bindComparatorEvents() {
     const rawGramsVal = gramsInp ? gramsInp.value : String(state.compBaseGrams);
 
     bodyEl.innerHTML = renderComparatorBodyContent(
+      pool,
       baseFood,
       rawGramsVal === "" ? "" : (Number(rawGramsVal) || 0),
       targetFood,
@@ -1869,12 +1946,21 @@ function bindComparatorEvents() {
     }
   }
 
+  const includeRefCb = document.getElementById("comp-include-ref");
+  if (includeRefCb) {
+    includeRefCb.onchange = (e) => {
+      state.compIncludeRef = e.target.checked;
+      refreshComparatorInPlace();
+    };
+  }
+
   const compBaseSel = document.getElementById("comp-base-food");
   if (compBaseSel) {
     compBaseSel.onchange = (e) => {
       state.compBaseFoodId = e.target.value;
+      const pool = getComparatorPool();
       if (String(state.compTargetFoodId) === String(state.compBaseFoodId)) {
-        const alt = state.foods.find((f) => String(f.id) !== String(state.compBaseFoodId));
+        const alt = pool.find((f) => String(f.id) !== String(state.compBaseFoodId));
         if (alt) state.compTargetFoodId = String(alt.id);
       }
       refreshComparatorInPlace();
@@ -1886,9 +1972,10 @@ function bindComparatorEvents() {
     compGramsInp.oninput = (e) => {
       const raw = e.target.value;
       state.compBaseGrams = raw === "" ? "" : Math.max(0, Number(raw) || 0);
+      const pool = getComparatorPool();
       const baseFood =
-        state.foods.find((f) => String(f.id) === String(state.compBaseFoodId)) || state.foods[0];
-      const otherFoods = state.foods.filter((f) => String(f.id) !== String(baseFood.id));
+        pool.find((f) => String(f.id) === String(state.compBaseFoodId)) || pool[0];
+      const otherFoods = pool.filter((f) => String(f.id) !== String(baseFood.id));
       const targetFood =
         otherFoods.find((f) => String(f.id) === String(state.compTargetFoodId)) || otherFoods[0];
       const safeGrams = raw === "" ? 0 : Math.max(0, Number(raw) || 0);
@@ -1905,7 +1992,7 @@ function bindComparatorEvents() {
       const summaryEl = document.getElementById("comp-base-summary");
       if (summaryEl) {
         summaryEl.innerHTML = `
-          <span class="font-semibold text-[#4f3e78]">${foodIcon(baseFood.category)} ${safeGrams}g di ${baseFood.name}</span>
+          <span class="font-semibold text-[#4f3e78]">${foodIcon(baseFood.category)} ${safeGrams}g di ${baseFood.name}${baseFood.isReference ? " (valori medi)" : ""}</span>
           <span class="text-[#1f1d1a] font-medium">${baseTotals.kcal} kcal · P ${baseTotals.p}g · C ${baseTotals.c}g · G ${baseTotals.g}g</span>
         `;
       }
@@ -1943,7 +2030,7 @@ function bindComparatorEvents() {
               ({ food, eq }) => `
                 <div class="flex items-center justify-between bg-[#fbfaf8] border border-[#ece6dc] rounded-xl px-3 py-2 text-xs gap-2">
                   <div class="min-w-0">
-                    <div class="font-semibold text-[#1f1d1a] truncate">${foodIcon(food.category)} ${food.name} <span class="font-normal text-[#6b655c]">· ${food.category || "Altro"}</span></div>
+                    <div class="font-semibold text-[#1f1d1a] truncate">${foodIcon(food.category)} ${food.name} <span class="font-normal text-[#6b655c]">· ${food.category || "Altro"}${food.isReference ? " · base" : ""}</span></div>
                     <div class="text-[11px] text-[#6b655c]">${eq.kcal} kcal · P ${eq.p}g · C ${eq.c}g · G ${eq.g}g</div>
                   </div>
                   <span class="px-2.5 py-1 rounded-lg bg-[#ece8f5] text-[#4f3e78] font-bold shrink-0">${eq.grams}g</span>
