@@ -43,56 +43,6 @@ const CATEGORY_ICONS = {
   Altro: "🍽️"
 };
 
-const REFERENCE_FOODS = [
-  // Legumi (secchi e cotti/sgocciolati)
-  { id: "ref-lenticchie-secche", name: "Lenticchie secche", category: "Legumi", kcal_100g: 325, protein_100g: 22.7, carbs_100g: 51.1, fat_100g: 1.0, isReference: true },
-  { id: "ref-lenticchie-cotte", name: "Lenticchie lesse/sgocciolate", category: "Legumi", kcal_100g: 116, protein_100g: 9.0, carbs_100g: 20.1, fat_100g: 0.4, isReference: true },
-  { id: "ref-ceci-secchi", name: "Ceci secchi", category: "Legumi", kcal_100g: 343, protein_100g: 20.9, carbs_100g: 46.9, fat_100g: 6.3, isReference: true },
-  { id: "ref-ceci-cotti", name: "Ceci cotti/sgocciolati", category: "Legumi", kcal_100g: 145, protein_100g: 7.5, carbs_100g: 21.0, fat_100g: 2.8, isReference: true },
-  { id: "ref-fagioli-borlotti-cotti", name: "Fagioli borlotti cotti/sgocciolati", category: "Legumi", kcal_100g: 112, protein_100g: 7.4, carbs_100g: 18.2, fat_100g: 0.6, isReference: true },
-  { id: "ref-fagioli-cannellini-cotti", name: "Fagioli cannellini cotti/sgocciolati", category: "Legumi", kcal_100g: 108, protein_100g: 7.8, carbs_100g: 16.9, fat_100g: 0.5, isReference: true },
-  { id: "ref-piselli-surgelati", name: "Piselli surgelati/cotti", category: "Legumi", kcal_100g: 81, protein_100g: 5.4, carbs_100g: 14.5, fat_100g: 0.4, isReference: true },
-  { id: "ref-fave-fresche", name: "Fave fresche", category: "Legumi", kcal_100g: 71, protein_100g: 5.2, carbs_100g: 11.4, fat_100g: 0.4, isReference: true },
-  { id: "ref-edamame", name: "Edamame / Soia verde", category: "Legumi", kcal_100g: 122, protein_100g: 11.9, carbs_100g: 8.9, fat_100g: 5.2, isReference: true },
-
-  // Cereali e tuberi
-  { id: "ref-riso-basmati", name: "Riso basmati crudo", category: "Cereali", kcal_100g: 356, protein_100g: 7.5, carbs_100g: 78.0, fat_100g: 0.9, isReference: true },
-  { id: "ref-riso-cotto", name: "Riso bollito/cotto", category: "Cereali", kcal_100g: 130, protein_100g: 2.7, carbs_100g: 28.0, fat_100g: 0.3, isReference: true },
-  { id: "ref-pasta-semola", name: "Pasta di semola cruda", category: "Cereali", kcal_100g: 355, protein_100g: 12.5, carbs_100g: 71.0, fat_100g: 1.5, isReference: true },
-  { id: "ref-pasta-integrale", name: "Pasta integrale cruda", category: "Cereali", kcal_100g: 342, protein_100g: 13.5, carbs_100g: 65.0, fat_100g: 2.5, isReference: true },
-  { id: "ref-fiocchi-avena", name: "Fiocchi d'avena", category: "Cereali", kcal_100g: 373, protein_100g: 12.5, carbs_100g: 62.0, fat_100g: 7.0, isReference: true },
-  { id: "ref-farro-perlato", name: "Farro perlato crudo", category: "Cereali", kcal_100g: 340, protein_100g: 11.0, carbs_100g: 68.0, fat_100g: 2.0, isReference: true },
-  { id: "ref-pane-comune", name: "Pane comune", category: "Cereali", kcal_100g: 275, protein_100g: 8.5, carbs_100g: 56.0, fat_100g: 1.0, isReference: true },
-  { id: "ref-gallette-riso", name: "Gallette di riso", category: "Cereali", kcal_100g: 385, protein_100g: 7.5, carbs_100g: 82.0, fat_100g: 2.8, isReference: true },
-  { id: "ref-patate", name: "Patate", category: "Cereali", kcal_100g: 77, protein_100g: 2.0, carbs_100g: 17.5, fat_100g: 0.1, isReference: true },
-  { id: "ref-gnocchi-patate", name: "Gnocchi di patate", category: "Cereali", kcal_100g: 155, protein_100g: 4.2, carbs_100g: 33.0, fat_100g: 0.5, isReference: true },
-
-  // Carne, pesce, uova, latticini
-  { id: "ref-petto-pollo", name: "Petto di pollo crudo", category: "Carne", kcal_100g: 110, protein_100g: 23.3, carbs_100g: 0.0, fat_100g: 1.2, isReference: true },
-  { id: "ref-fesa-tacchino", name: "Fesa di tacchino cruda", category: "Carne", kcal_100g: 107, protein_100g: 24.0, carbs_100g: 0.0, fat_100g: 1.0, isReference: true },
-  { id: "ref-manzo-magro", name: "Carne bovina magra", category: "Carne", kcal_100g: 130, protein_100g: 21.5, carbs_100g: 0.0, fat_100g: 4.5, isReference: true },
-  { id: "ref-tonno-naturale", name: "Tonno al naturale sgocciolato", category: "Pesce", kcal_100g: 103, protein_100g: 24.0, carbs_100g: 0.0, fat_100g: 0.8, isReference: true },
-  { id: "ref-salmone-fresco", name: "Salmone fresco", category: "Pesce", kcal_100g: 185, protein_100g: 20.5, carbs_100g: 0.0, fat_100g: 12.0, isReference: true },
-  { id: "ref-merluzzo", name: "Merluzzo / Nasello", category: "Pesce", kcal_100g: 75, protein_100g: 17.0, carbs_100g: 0.0, fat_100g: 0.5, isReference: true },
-  { id: "ref-uova-intere", name: "Uova intere di gallina", category: "Uova", kcal_100g: 143, protein_100g: 12.5, carbs_100g: 0.7, fat_100g: 10.0, isReference: true },
-  { id: "ref-albumi", name: "Albumi d'uovo", category: "Uova", kcal_100g: 48, protein_100g: 10.8, carbs_100g: 0.7, fat_100g: 0.0, isReference: true },
-  { id: "ref-yogurt-greco-0", name: "Yogurt greco 0% grassi", category: "Latticini", kcal_100g: 57, protein_100g: 10.3, carbs_100g: 3.6, fat_100g: 0.0, isReference: true },
-  { id: "ref-fiocchi-latte", name: "Fiocchi di latte magri", category: "Latticini", kcal_100g: 85, protein_100g: 12.0, carbs_100g: 3.0, fat_100g: 2.5, isReference: true },
-  { id: "ref-latte-ps", name: "Latte parzialmente scremato", category: "Latticini", kcal_100g: 46, protein_100g: 3.4, carbs_100g: 4.9, fat_100g: 1.5, isReference: true },
-
-  // Frutta, frutta secca, verdura, salse, dolci
-  { id: "ref-banana", name: "Banana", category: "Frutta", kcal_100g: 89, protein_100g: 1.1, carbs_100g: 22.8, fat_100g: 0.3, isReference: true },
-  { id: "ref-mela", name: "Mela", category: "Frutta", kcal_100g: 52, protein_100g: 0.3, carbs_100g: 13.8, fat_100g: 0.2, isReference: true },
-  { id: "ref-noci", name: "Noci sgusciate", category: "Frutta secca", kcal_100g: 654, protein_100g: 15.2, carbs_100g: 13.7, fat_100g: 65.2, isReference: true },
-  { id: "ref-mandorle", name: "Mandorle", category: "Frutta secca", kcal_100g: 579, protein_100g: 21.2, carbs_100g: 21.6, fat_100g: 49.9, isReference: true },
-  { id: "ref-zucchine", name: "Zucchine", category: "Verdura", kcal_100g: 17, protein_100g: 1.2, carbs_100g: 3.1, fat_100g: 0.3, isReference: true },
-  { id: "ref-broccoli", name: "Broccoli", category: "Verdura", kcal_100g: 34, protein_100g: 2.8, carbs_100g: 6.6, fat_100g: 0.4, isReference: true },
-  { id: "ref-olio-evo", name: "Olio extravergine d'oliva", category: "Salse", kcal_100g: 884, protein_100g: 0.0, carbs_100g: 0.0, fat_100g: 100.0, isReference: true },
-  { id: "ref-passata-pomodoro", name: "Passata di pomodoro", category: "Salse", kcal_100g: 30, protein_100g: 1.3, carbs_100g: 4.8, fat_100g: 0.2, isReference: true },
-  { id: "ref-miele", name: "Miele", category: "Dolci / Dolcificanti", kcal_100g: 304, protein_100g: 0.3, carbs_100g: 82.4, fat_100g: 0.0, isReference: true },
-  { id: "ref-cioccolato-fondente-85", name: "Cioccolato fondente 85%", category: "Dolci / Dolcificanti", kcal_100g: 590, protein_100g: 10.5, carbs_100g: 22.0, fat_100g: 46.0, isReference: true }
-];
-
 const RECIPE_ICON = "🍝";
 
 const TAB_STYLES = {
@@ -301,21 +251,12 @@ const state = {
   selectedDate: getTodayISO(),
   foodSearch: "",
   foodGroupBy: "none",
-  compOpen: true,
-  compBaseFoodId: "",
-  compBaseGrams: 70,
-  compTargetFoodId: "",
-  compMetric: "kcal",
-  compScope: "all",
-  compIncludeRef: true,
   shoppingFilter: "",
   shoppingGroupBy: "store",
   draftIngredients: [],
   draftSupDays: [...ALL_DAY_KEYS],
   target: { daily_kcal: 2000, protein_g: 160, carbs_g: 200, fat_g: 60 },
   dailyTargets: {},
-  calcProfile: null,
-  applyScope: "day",
   foods: [],
   recipes: [],
   recipeIngredients: [],
@@ -512,42 +453,6 @@ async function saveDailyTargetKcal(dayKey, kcalVal) {
   return { data, error };
 }
 
-async function saveBodyProfile(profile) {
-  const clean = {
-    sex: profile.sex === "female" ? "female" : "male",
-    age: Math.max(14, Math.min(100, Number(profile.age) || 28)),
-    weightKg: Math.max(35, Math.min(250, Number(profile.weightKg) || 86.5)),
-    heightCm: Math.max(120, Math.min(230, Number(profile.heightCm) || 178)),
-    activityFactor: Number(profile.activityFactor) || 1.55,
-    goalMode: ["cut", "maintenance", "bulk"].includes(profile.goalMode) ? profile.goalMode : "maintenance"
-  };
-  state.calcProfile = clean;
-
-  if (state.user?.id) {
-    try {
-      localStorage.setItem(`mfp_body_profile_${state.user.id}`, JSON.stringify(clean));
-    } catch (_) {}
-
-    const { error } = await db
-      .from("body_profiles")
-      .upsert(
-        {
-          user_id: state.user.id,
-          sex: clean.sex,
-          age: clean.age,
-          weight_kg: clean.weightKg,
-          height_cm: clean.heightCm,
-          activity_factor: clean.activityFactor,
-          goal_mode: clean.goalMode,
-          updated_at: new Date().toISOString()
-        },
-        { onConflict: "user_id" }
-      );
-    return { error };
-  }
-  return { error: null };
-}
-
 function updateHeader() {
   if (headerKcalEl) {
     headerKcalEl.textContent = `Sincronizzato con il tuo account · ${state.user?.email || ""}`;
@@ -570,10 +475,9 @@ async function loadDailySupplementsForDate(dateStr) {
 
 async function loadCoreData() {
   const uid = state.user.id;
-  const [tRes, dtRes, bpRes, fRes, rRes, riRes, pRes, scRes, sRes, dsRes, ssRes] = await Promise.all([
+  const [tRes, dtRes, fRes, rRes, riRes, pRes, scRes, sRes, dsRes, ssRes] = await Promise.all([
     db.from("user_targets").select("*").eq("user_id", uid).order("id", { ascending: true }).limit(1),
     db.from("daily_targets").select("*").eq("user_id", uid),
-    db.from("body_profiles").select("*").eq("user_id", uid).maybeSingle(),
     db.from("foods_catalog").select("*").eq("user_id", uid).order("name", { ascending: true }),
     db.from("recipes").select("*").eq("user_id", uid).order("name", { ascending: true }),
     db.from("recipe_ingredients").select("*"),
@@ -608,43 +512,6 @@ async function loadCoreData() {
     });
   }
   state.dailyTargets = dtMap;
-
-  const localProfileKey = `mfp_body_profile_${uid}`;
-  let savedLocal = null;
-  try {
-    savedLocal = JSON.parse(localStorage.getItem(localProfileKey) || "null");
-  } catch (_) {
-    savedLocal = null;
-  }
-
-  if (!bpRes?.error && bpRes?.data) {
-    state.calcProfile = {
-      sex: bpRes.data.sex || "male",
-      age: Number(bpRes.data.age) || 28,
-      weightKg: Number(bpRes.data.weight_kg) || 86.5,
-      heightCm: Number(bpRes.data.height_cm) || 178,
-      activityFactor: Number(bpRes.data.activity_factor) || 1.55,
-      goalMode: bpRes.data.goal_mode || "maintenance"
-    };
-  } else if (savedLocal && typeof savedLocal === "object") {
-    state.calcProfile = {
-      sex: savedLocal.sex || "male",
-      age: Number(savedLocal.age) || 28,
-      weightKg: Number(savedLocal.weightKg) || 86.5,
-      heightCm: Number(savedLocal.heightCm) || 178,
-      activityFactor: Number(savedLocal.activityFactor) || 1.55,
-      goalMode: savedLocal.goalMode || "maintenance"
-    };
-  } else {
-    state.calcProfile = {
-      sex: "male",
-      age: 28,
-      weightKg: 86.5,
-      heightCm: 178,
-      activityFactor: 1.55,
-      goalMode: "maintenance"
-    };
-  }
 
   state.foods = fRes.data || [];
   state.recipes = rRes.data || [];
@@ -760,54 +627,6 @@ function renderDashboard() {
   });
 }
 
-function computeNutritionPlan({ sex, age, weightKg, heightCm, activityFactor, goalMode }) {
-  const w = Math.max(35, Number(weightKg) || 86.5);
-  const h = Math.max(120, Number(heightCm) || 178);
-  const a = Math.max(14, Number(age) || 28);
-  const act = Number(activityFactor) || 1.55;
-
-  const sexOffset = sex === "female" ? -161 : 5;
-  const bmr = 10 * w + 6.25 * h - 5 * a + sexOffset;
-  const maintenanceKcal = Math.round(bmr * act);
-  const cutKcal = Math.max(1200, Math.round(maintenanceKcal * 0.82));
-  const bulkKcal = Math.round(maintenanceKcal * 1.12);
-
-  const modeConfig = {
-    cut: { label: "Dimagrimento", kcal: cutKcal, protPerKg: 2.1, fatPct: 0.25 },
-    maintenance: { label: "Mantenimento", kcal: maintenanceKcal, protPerKg: 1.9, fatPct: 0.28 },
-    bulk: { label: "Massa", kcal: bulkKcal, protPerKg: 1.8, fatPct: 0.27 }
-  };
-
-  const cfg = modeConfig[goalMode] || modeConfig.maintenance;
-  const targetKcal = cfg.kcal;
-
-  let proteinG = Math.round(w * cfg.protPerKg);
-  let fatG = Math.round((targetKcal * cfg.fatPct) / 9);
-
-  let kcalAfterPF = proteinG * 4 + fatG * 9;
-  if (kcalAfterPF > targetKcal - 120) {
-    proteinG = Math.max(60, Math.round((targetKcal * 0.30) / 4));
-    fatG = Math.max(30, Math.round((targetKcal * 0.25) / 9));
-    kcalAfterPF = proteinG * 4 + fatG * 9;
-  }
-
-  const carbsG = Math.max(20, Math.round((targetKcal - kcalAfterPF) / 4));
-  const computedKcal = proteinG * 4 + carbsG * 4 + fatG * 9;
-
-  return {
-    bmr: Math.round(bmr),
-    maintenanceKcal,
-    cutKcal,
-    bulkKcal,
-    targetKcal,
-    computedKcal,
-    proteinG,
-    carbsG,
-    fatG,
-    modeLabel: cfg.label
-  };
-}
-
 function renderMacro() {
   const dayItems = state.weeklyPlan.filter((x) => x.day_of_week === state.selectedDay);
   const daySum = sumMacros(dayItems);
@@ -818,50 +637,6 @@ function renderMacro() {
   const tP = Number(state.target.protein_g) || 160;
   const tC = Number(state.target.carbs_g) || 200;
   const tG = Number(state.target.fat_g) || 60;
-
-  if (!state.calcProfile) {
-    state.calcProfile = {
-      sex: "male",
-      age: 28,
-      weightKg: 86.5,
-      heightCm: 178,
-      activityFactor: 1.55,
-      goalMode: "maintenance"
-    };
-  }
-
-  if (!state.applyScope) {
-    state.applyScope = "day";
-  }
-
-  const activityOptions = [
-    {
-      val: 1.2,
-      label: "Sedentario (1.2) — Lavoro seduto, poco movimento o nessun allenamento"
-    },
-    {
-      val: 1.375,
-      label: "Leggero (1.38) — Passeggiate o allenamenti leggeri 1–3 volte/sett."
-    },
-    {
-      val: 1.55,
-      label: "Moderato (1.55) — Allenamenti 3–5 volte/sett. o attività quotidiana media"
-    },
-    {
-      val: 1.725,
-      label: "Attivo (1.73) — Allenamenti intensi 5–6 volte/sett. o lavoro dinamico"
-    },
-    {
-      val: 1.9,
-      label: "Molto attivo (1.9) — Doppie sedute, sport intenso o lavoro molto fisico"
-    }
-  ];
-
-  const currentActObj =
-    activityOptions.find((o) => Math.abs(Number(o.val) - Number(state.calcProfile.activityFactor)) < 0.01) ||
-    activityOptions[2];
-
-  const plan = computeNutritionPlan(state.calcProfile);
 
   const macros = [
     { label: "Calorie", day: Math.round(daySum.kcal), target: tKcal, week: Math.round(weekSum.kcal), weekTarget: tWeekKcal, unit: " kcal" },
@@ -891,124 +666,6 @@ function renderMacro() {
         </div>
       </div>
 
-      <div class="bg-white border border-[#e7e2da] rounded-2xl p-5 space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 class="font-editorial text-2xl font-bold text-[#5e4b25]">Calcolo Fabbisogno & Macro</h2>
-            <p class="text-xs text-[#6b655c]">BMR stimato: <strong>${plan.bmr} kcal</strong> · Mantenimento: <strong>${plan.maintenanceKcal} kcal</strong></p>
-          </div>
-          <div class="flex gap-1.5 text-xs">
-            <button data-goal-mode="cut" type="button" class="px-3 py-1.5 rounded-xl font-semibold transition ${
-              state.calcProfile.goalMode === "cut" ? "bg-[#b35329] text-white" : "bg-[#f6e8e1] text-[#8c3d19]"
-            }">Dimagrimento</button>
-            <button data-goal-mode="maintenance" type="button" class="px-3 py-1.5 rounded-xl font-semibold transition ${
-              state.calcProfile.goalMode === "maintenance" ? "bg-[#7c6538] text-white" : "bg-[#f3ede0] text-[#5e4b25]"
-            }">Mantenimento</button>
-            <button data-goal-mode="bulk" type="button" class="px-3 py-1.5 rounded-xl font-semibold transition ${
-              state.calcProfile.goalMode === "bulk" ? "bg-[#4f7748] text-white" : "bg-[#e8f0e6] text-[#3c5e36]"
-            }">Massa</button>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-          <div>
-            <label class="block text-[#6b655c] mb-1">Sesso</label>
-            <select id="calc-sex" class="w-full bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-2.5 py-2 text-sm text-[#1f1d1a]">
-              <option value="male" ${state.calcProfile.sex === "male" ? "selected" : ""}>Uomo</option>
-              <option value="female" ${state.calcProfile.sex === "female" ? "selected" : ""}>Donna</option>
-            </select>
-          </div>
-          <div>
-            <label class="block text-[#6b655c] mb-1">Età (anni)</label>
-            <input id="calc-age" type="number" min="14" max="100" value="${state.calcProfile.age}" class="w-full bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-2.5 py-2 text-sm text-[#1f1d1a]" />
-          </div>
-          <div>
-            <label class="block text-[#6b655c] mb-1">Peso (kg)</label>
-            <input id="calc-weight" type="number" step="0.1" min="35" max="250" value="${state.calcProfile.weightKg}" class="w-full bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-2.5 py-2 text-sm text-[#1f1d1a]" />
-          </div>
-          <div>
-            <label class="block text-[#6b655c] mb-1">Altezza (cm)</label>
-            <input id="calc-height" type="number" min="120" max="230" value="${state.calcProfile.heightCm}" class="w-full bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-2.5 py-2 text-sm text-[#1f1d1a]" />
-          </div>
-        </div>
-
-        <div class="space-y-1 text-xs">
-          <label for="calc-activity" class="block text-[#6b655c]">Attività</label>
-          <select id="calc-activity" class="w-full bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3 py-2.5 text-xs sm:text-sm text-[#1f1d1a]">
-            ${activityOptions
-              .map(
-                (opt) =>
-                  `<option value="${opt.val}" ${Math.abs(Number(opt.val) - Number(currentActObj.val)) < 0.01 ? "selected" : ""}>${opt.label}</option>`
-              )
-              .join("")}
-          </select>
-          <p class="text-[11px] text-[#7a746b]">${currentActObj.label}</p>
-        </div>
-
-        <div class="grid grid-cols-3 gap-2 text-xs">
-          <div class="bg-[#f6e8e1] border border-[#ecd6cb] rounded-xl p-3">
-            <div class="text-[#8c3d19] font-semibold">Dimagrimento</div>
-            <div class="font-bold text-base text-[#1f1d1a] mt-0.5">${plan.cutKcal} kcal</div>
-          </div>
-          <div class="bg-[#f3ede0] border border-[#e5dcc6] rounded-xl p-3">
-            <div class="text-[#5e4b25] font-semibold">Mantenimento</div>
-            <div class="font-bold text-base text-[#1f1d1a] mt-0.5">${plan.maintenanceKcal} kcal</div>
-          </div>
-          <div class="bg-[#e8f0e6] border border-[#d2e2ce] rounded-xl p-3">
-            <div class="text-[#3c5e36] font-semibold">Massa</div>
-            <div class="font-bold text-base text-[#1f1d1a] mt-0.5">${plan.bulkKcal} kcal</div>
-          </div>
-        </div>
-
-        <div class="bg-[#fbfaf8] border border-[#e7e2da] rounded-xl p-3.5 space-y-2">
-          <div class="flex items-center justify-between text-xs">
-            <span class="font-bold text-[#1f1d1a]">Macro consigliati · ${plan.modeLabel}</span>
-            <span class="font-bold text-[#7d5715]">${plan.computedKcal} kcal</span>
-          </div>
-          <div class="grid grid-cols-3 gap-2 text-xs">
-            <div class="bg-white border border-[#ece6dc] rounded-lg p-2.5">
-              <div class="text-[#6b655c]">Proteine</div>
-              <div class="font-bold text-sm text-[#1f1d1a]">${plan.proteinG}g</div>
-            </div>
-            <div class="bg-white border border-[#ece6dc] rounded-lg p-2.5">
-              <div class="text-[#6b655c]">Carboidrati</div>
-              <div class="font-bold text-sm text-[#1f1d1a]">${plan.carbsG}g</div>
-            </div>
-            <div class="bg-white border border-[#ece6dc] rounded-lg p-2.5">
-              <div class="text-[#6b655c]">Grassi</div>
-              <div class="font-bold text-sm text-[#1f1d1a]">${plan.fatG}g</div>
-            </div>
-          </div>
-        </div>
-
-        <div class="space-y-2.5 pt-0.5">
-          <div class="flex flex-wrap items-center gap-2 text-xs">
-            <span class="text-[#6b655c] font-medium">Applica calorie a:</span>
-            <button data-apply-scope="day" type="button" class="px-3 py-1.5 rounded-xl font-semibold border transition ${
-              state.applyScope === "day"
-                ? "bg-[#5e4b25] text-white border-[#5e4b25]"
-                : "bg-[#fbfaf8] text-[#5e4b25] border-[#e2dbd0]"
-            }">Solo ${state.selectedDay}</button>
-            <button data-apply-scope="week" type="button" class="px-3 py-1.5 rounded-xl font-semibold border transition ${
-              state.applyScope === "week"
-                ? "bg-[#5e4b25] text-white border-[#5e4b25]"
-                : "bg-[#fbfaf8] text-[#5e4b25] border-[#e2dbd0]"
-            }">Tutta la settimana (Lun–Dom)</button>
-          </div>
-
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <button id="btn-apply-calc-plan" type="button" class="px-4 py-2 rounded-xl bg-[#a97824] hover:bg-[#91651b] text-white text-xs font-semibold transition">
-              ${
-                state.applyScope === "week"
-                  ? "Salva Profilo & Applica a Tutta la Settimana"
-                  : `Salva Profilo & Applica a ${state.selectedDay}`
-              }
-            </button>
-            <span id="calc-apply-msg" class="text-xs text-[#4f7748] font-semibold"></span>
-          </div>
-        </div>
-      </div>
-
       <div class="bg-white border border-[#e7e2da] rounded-2xl p-5 space-y-3.5">
         <h2 class="font-editorial text-2xl font-bold text-[#5e4b25]">Recap Settimanale</h2>
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
@@ -1028,91 +685,6 @@ function renderMacro() {
     state.selectedDay = e.target.value;
     renderMacro();
   };
-
-  function readCalcInputs() {
-    state.calcProfile = {
-      ...state.calcProfile,
-      sex: document.getElementById("calc-sex")?.value || "male",
-      age: Number(document.getElementById("calc-age")?.value) || 28,
-      weightKg: Number(document.getElementById("calc-weight")?.value) || 86.5,
-      heightCm: Number(document.getElementById("calc-height")?.value) || 178,
-      activityFactor: Number(document.getElementById("calc-activity")?.value) || 1.55
-    };
-  }
-
-  ["calc-sex", "calc-age", "calc-weight", "calc-height", "calc-activity"].forEach((id) => {
-    const el = document.getElementById(id);
-    if (el) {
-      el.onchange = async () => {
-        readCalcInputs();
-        await saveBodyProfile(state.calcProfile);
-        renderMacro();
-      };
-    }
-  });
-
-  document.querySelectorAll("[data-goal-mode]").forEach((btn) => {
-    btn.onclick = async () => {
-      readCalcInputs();
-      state.calcProfile.goalMode = btn.dataset.goalMode;
-      await saveBodyProfile(state.calcProfile);
-      renderMacro();
-    };
-  });
-
-  document.querySelectorAll("[data-apply-scope]").forEach((btn) => {
-    btn.onclick = () => {
-      readCalcInputs();
-      state.applyScope = btn.dataset.applyScope === "week" ? "week" : "day";
-      renderMacro();
-    };
-  });
-
-  const applyBtn = document.getElementById("btn-apply-calc-plan");
-  if (applyBtn) {
-    applyBtn.onclick = async () => {
-      readCalcInputs();
-      const { error: profErr } = await saveBodyProfile(state.calcProfile);
-      const updated = computeNutritionPlan(state.calcProfile);
-      const msgBox = document.getElementById("calc-apply-msg");
-      if (msgBox) msgBox.textContent = "Salvataggio profilo e obiettivi...";
-
-      state.target = {
-        ...state.target,
-        daily_kcal: updated.computedKcal,
-        protein_g: updated.proteinG,
-        carbs_g: updated.carbsG,
-        fat_g: updated.fatG
-      };
-
-      if (state.applyScope === "week") {
-        await Promise.all(ALL_DAY_KEYS.map((dk) => saveDailyTargetKcal(dk, updated.computedKcal)));
-      } else {
-        await saveDailyTargetKcal(state.selectedDay, updated.computedKcal);
-      }
-
-      if (state.target.id) {
-        await db
-          .from("user_targets")
-          .update({
-            daily_kcal: updated.computedKcal,
-            protein_g: updated.proteinG,
-            carbs_g: updated.carbsG,
-            fat_g: updated.fatG
-          })
-          .eq("id", state.target.id);
-      }
-
-      const scopeText = state.applyScope === "week" ? "tutta la settimana" : state.selectedDay;
-      renderMacro();
-      const afterMsg = document.getElementById("calc-apply-msg");
-      if (afterMsg) {
-        afterMsg.textContent = profErr
-          ? `Salvato in locale (${scopeText}): ${updated.computedKcal} kcal.`
-          : `Applicato a ${scopeText}: ${updated.computedKcal} kcal (P ${updated.proteinG}g · C ${updated.carbsG}g · G ${updated.fatG}g).`;
-      }
-    };
-  }
 }
 
 function renderPlanner() {
@@ -1669,406 +1241,6 @@ function renderShopping() {
   };
 }
 
-function getComparatorPool() {
-  const userList = state.foods.map((f) => ({ ...f, isReference: false }));
-  if (!state.compIncludeRef) return userList;
-  const existingNames = new Set(userList.map((f) => (f.name || "").trim().toLowerCase()));
-  const extraRefs = REFERENCE_FOODS.filter(
-    (rf) => !existingNames.has((rf.name || "").trim().toLowerCase())
-  );
-  return [...userList, ...extraRefs];
-}
-
-function getMetricPer100(food, metric) {
-  if (!food) return 0;
-  if (metric === "protein") return Number(food.protein_100g) || 0;
-  if (metric === "carbs") return Number(food.carbs_100g) || 0;
-  if (metric === "fat") return Number(food.fat_100g) || 0;
-  return Number(food.kcal_100g) || 0;
-}
-
-function computeFoodEquivalence(baseFood, baseGrams, targetFood, metric) {
-  if (!baseFood || !targetFood || baseGrams <= 0) return null;
-  const baseVal100 = getMetricPer100(baseFood, metric);
-  const targetVal100 = getMetricPer100(targetFood, metric);
-  if (baseVal100 <= 0 || targetVal100 <= 0) return null;
-
-  const totalMetricAmount = (baseVal100 * baseGrams) / 100;
-  const eqGrams = (totalMetricAmount / targetVal100) * 100;
-  const factor = eqGrams / 100;
-
-  return {
-    grams: Math.round(eqGrams),
-    exactGrams: eqGrams,
-    kcal: Math.round((Number(targetFood.kcal_100g) || 0) * factor),
-    p: Number(((Number(targetFood.protein_100g) || 0) * factor).toFixed(1)),
-    c: Number(((Number(targetFood.carbs_100g) || 0) * factor).toFixed(1)),
-    g: Number(((Number(targetFood.fat_100g) || 0) * factor).toFixed(1))
-  };
-}
-
-function renderComparatorBodyContent(pool, baseFood, baseGrams, targetFood, otherFoods, metric, scope) {
-  const metricLabels = {
-    kcal: "Calorie (kcal)",
-    carbs: "Carboidrati (g)",
-    protein: "Proteine (g)",
-    fat: "Grassi (g)"
-  };
-
-  const safeGrams = Math.max(0, Number(baseGrams) || 0);
-  const baseFactor = safeGrams / 100;
-  const baseTotals = {
-    kcal: Math.round((Number(baseFood.kcal_100g) || 0) * baseFactor),
-    p: Number(((Number(baseFood.protein_100g) || 0) * baseFactor).toFixed(1)),
-    c: Number(((Number(baseFood.carbs_100g) || 0) * baseFactor).toFixed(1)),
-    g: Number(((Number(baseFood.fat_100g) || 0) * baseFactor).toFixed(1))
-  };
-
-  const directEq = safeGrams > 0 ? computeFoodEquivalence(baseFood, safeGrams, targetFood, metric) : null;
-
-  const listCandidates =
-    scope === "same-cat"
-      ? otherFoods.filter((f) => (f.category || "Altro") === (baseFood.category || "Altro"))
-      : otherFoods;
-
-  const listResults =
-    safeGrams > 0
-      ? listCandidates
-          .map((f) => ({ food: f, eq: computeFoodEquivalence(baseFood, safeGrams, f, metric) }))
-          .filter((x) => x.eq !== null)
-      : [];
-
-  return `
-    <div class="space-y-3 pt-1">
-      <div class="flex flex-wrap items-center justify-between gap-2 text-xs bg-[#fbfaf8] border border-[#ece6dc] rounded-xl px-3.5 py-2">
-        <label class="flex items-center gap-2 cursor-pointer select-none font-medium text-[#1f1d1a]">
-          <input id="comp-include-ref" type="checkbox" ${state.compIncludeRef ? "checked" : ""} class="w-4 h-4 accent-[#6d599b] rounded" />
-          <span>Includi cibi di riferimento non presenti nella tua lista (legumi, cereali, ecc.)</span>
-        </label>
-        <span class="text-[11px] text-[#6b655c]">${pool.length} alimenti disponibili</span>
-      </div>
-
-      <div class="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
-        <div class="sm:col-span-2">
-          <label class="block text-[#6b655c] mb-1">Alimento di partenza (qualsiasi categoria)</label>
-          <select id="comp-base-food" class="w-full bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3 py-2 text-sm text-[#1f1d1a]">
-            ${pool
-              .map(
-                (f) =>
-                  `<option value="${f.id}" ${String(f.id) === String(baseFood.id) ? "selected" : ""}>${foodIcon(f.category)} ${f.name} (${f.category || "Altro"}${f.isReference ? " · base" : ""})</option>`
-              )
-              .join("")}
-          </select>
-        </div>
-        <div>
-          <label class="block text-[#6b655c] mb-1">Grammi</label>
-          <input id="comp-base-grams" type="number" min="1" step="1" value="${baseGrams}" class="w-full bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3 py-2 text-sm text-[#1f1d1a]" />
-        </div>
-        <div>
-          <label class="block text-[#6b655c] mb-1">Confronta a parità di</label>
-          <select id="comp-metric" class="w-full bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3 py-2 text-sm text-[#1f1d1a]">
-            ${Object.entries(metricLabels)
-              .map(
-                ([k, lbl]) =>
-                  `<option value="${k}" ${k === metric ? "selected" : ""}>${lbl}</option>`
-              )
-              .join("")}
-          </select>
-        </div>
-      </div>
-
-      <div id="comp-base-summary" class="bg-[#ece8f5]/60 border border-[#dcd4ee] rounded-xl px-3.5 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2">
-        <span class="font-semibold text-[#4f3e78]">${foodIcon(baseFood.category)} ${safeGrams}g di ${baseFood.name}${baseFood.isReference ? " (valori medi)" : ""}</span>
-        <span class="text-[#1f1d1a] font-medium">${baseTotals.kcal} kcal · P ${baseTotals.p}g · C ${baseTotals.c}g · G ${baseTotals.g}g</span>
-      </div>
-
-      <div class="bg-[#fbfaf8] border border-[#ece6dc] rounded-xl p-3.5 space-y-2.5">
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 items-end text-xs">
-          <div>
-            <label class="block text-[#6b655c] mb-1">Confronta direttamente con (es. legumi, cereali, ecc.)</label>
-            <select id="comp-target-food" class="w-full bg-white border border-[#e5dfd5] rounded-xl px-3 py-2 text-sm text-[#1f1d1a]">
-              ${otherFoods
-                .map(
-                  (f) =>
-                    `<option value="${f.id}" ${String(f.id) === String(targetFood.id) ? "selected" : ""}>${foodIcon(f.category)} ${f.name} (${f.category || "Altro"}${f.isReference ? " · base" : ""})</option>`
-                )
-                .join("")}
-            </select>
-          </div>
-          <div id="comp-direct-result" class="bg-white border border-[#e5dfd5] rounded-xl px-3.5 py-2">
-            ${
-              safeGrams <= 0
-                ? `<div class="text-xs text-[#6b655c]">Inserisci una grammatura maggiore di 0.</div>`
-                : directEq
-                  ? `<div class="text-xs text-[#6b655c]">Equivale a</div>
-                     <div class="text-base font-bold text-[#6d599b]">${directEq.grams}g di ${targetFood.name}</div>
-                     <div class="text-[11px] text-[#6b655c]">${directEq.kcal} kcal · P ${directEq.p}g · C ${directEq.c}g · G ${directEq.g}g</div>`
-                  : `<div class="text-xs text-[#b35329]">Impossibile confrontare su questo nutriente (valore pari a 0).</div>`
-            }
-          </div>
-        </div>
-      </div>
-
-      <div id="comp-list-section" class="space-y-2">
-        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span class="font-semibold text-[#4f3e78]">
-            ${
-              scope === "same-cat"
-                ? `Equivalenze in ${foodIcon(baseFood.category)} ${baseFood.category || "Altro"}:`
-                : `Tutte le equivalenze disponibili (${listResults.length}):`
-            }
-          </span>
-          <div class="flex gap-1.5">
-            <button data-comp-scope="all" type="button" class="px-2.5 py-1 rounded-lg font-semibold transition ${
-              scope === "all" ? "bg-[#6d599b] text-white" : "bg-[#ece8f5] text-[#4f3e78]"
-            }">Tutte le categorie</button>
-            <button data-comp-scope="same-cat" type="button" class="px-2.5 py-1 rounded-lg font-semibold transition ${
-              scope === "same-cat" ? "bg-[#6d599b] text-white" : "bg-[#ece8f5] text-[#4f3e78]"
-            }">Stessa categoria</button>
-          </div>
-        </div>
-        ${
-          listResults.length === 0
-            ? `<p class="text-xs text-[#6b655c]">Nessun altro alimento confrontabile con questo criterio.</p>`
-            : `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-80 overflow-y-auto pr-0.5">
-                ${listResults
-                  .map(
-                    ({ food, eq }) => `
-                      <div class="flex items-center justify-between bg-[#fbfaf8] border border-[#ece6dc] rounded-xl px-3 py-2 text-xs gap-2">
-                        <div class="min-w-0">
-                          <div class="font-semibold text-[#1f1d1a] truncate">${foodIcon(food.category)} ${food.name} <span class="font-normal text-[#6b655c]">· ${food.category || "Altro"}${food.isReference ? " · base" : ""}</span></div>
-                          <div class="text-[11px] text-[#6b655c]">${eq.kcal} kcal · P ${eq.p}g · C ${eq.c}g · G ${eq.g}g</div>
-                        </div>
-                        <span class="px-2.5 py-1 rounded-lg bg-[#ece8f5] text-[#4f3e78] font-bold shrink-0">${eq.grams}g</span>
-                      </div>
-                    `
-                  )
-                  .join("")}
-              </div>`
-        }
-      </div>
-    </div>
-  `;
-}
-
-function buildComparatorHtml() {
-  const pool = getComparatorPool();
-  if (pool.length < 2) {
-    return `
-      <div class="bg-white border border-[#e7e2da] rounded-2xl p-5 space-y-2">
-        <h2 class="font-editorial text-xl font-bold text-[#6d599b]">⚖️ Comparatore Equivalenze</h2>
-        <p class="text-xs text-[#6b655c]">Attiva l'opzione dei cibi di riferimento o aggiungi almeno 2 alimenti per confrontare le porzioni.</p>
-      </div>
-    `;
-  }
-
-  const baseFood =
-    pool.find((f) => String(f.id) === String(state.compBaseFoodId)) || pool[0];
-  state.compBaseFoodId = String(baseFood.id);
-
-  const otherFoods = pool.filter((f) => String(f.id) !== String(baseFood.id));
-  const targetFood =
-    otherFoods.find((f) => String(f.id) === String(state.compTargetFoodId)) || otherFoods[0];
-  state.compTargetFoodId = String(targetFood.id);
-
-  const baseGrams = state.compBaseGrams === "" ? "" : Math.max(0, Number(state.compBaseGrams) || 0);
-  const metric = state.compMetric || "kcal";
-  const scope = state.compScope === "same-cat" ? "same-cat" : "all";
-
-  return `
-    <div id="comparator-card" class="bg-white border border-[#e7e2da] rounded-2xl p-5 space-y-3.5">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 class="font-editorial text-2xl font-bold text-[#6d599b]">⚖️ Comparatore Equivalenze</h2>
-          <p class="text-xs text-[#6b655c]">Confronta i tuoi alimenti e anche quelli non ancora salvati nella tua lista (legumi, cereali, ecc.).</p>
-        </div>
-        <button id="btn-toggle-comp" type="button" class="px-3 py-1.5 rounded-xl bg-[#ece8f5] hover:bg-[#e1dbf0] text-[#4f3e78] text-xs font-semibold transition">
-          ${state.compOpen ? "Nascondi" : "Apri"}
-        </button>
-      </div>
-
-      <div id="comparator-body">
-        ${state.compOpen ? renderComparatorBodyContent(pool, baseFood, baseGrams, targetFood, otherFoods, metric, scope) : ""}
-      </div>
-    </div>
-  `;
-}
-
-function bindComparatorEvents() {
-  const toggleCompBtn = document.getElementById("btn-toggle-comp");
-  if (toggleCompBtn) {
-    toggleCompBtn.onclick = () => {
-      state.compOpen = !state.compOpen;
-      renderFoods();
-    };
-  }
-
-  function refreshComparatorInPlace() {
-    const bodyEl = document.getElementById("comparator-body");
-    if (!bodyEl) return;
-    const pool = getComparatorPool();
-    if (pool.length < 2) {
-      renderFoods();
-      return;
-    }
-
-    const baseFood =
-      pool.find((f) => String(f.id) === String(state.compBaseFoodId)) || pool[0];
-    state.compBaseFoodId = String(baseFood.id);
-    const otherFoods = pool.filter((f) => String(f.id) !== String(baseFood.id));
-    const targetFood =
-      otherFoods.find((f) => String(f.id) === String(state.compTargetFoodId)) || otherFoods[0];
-    state.compTargetFoodId = String(targetFood.id);
-
-    const gramsInp = document.getElementById("comp-base-grams");
-    const caretPos = gramsInp ? gramsInp.selectionStart : null;
-    const rawGramsVal = gramsInp ? gramsInp.value : String(state.compBaseGrams);
-
-    bodyEl.innerHTML = renderComparatorBodyContent(
-      pool,
-      baseFood,
-      rawGramsVal === "" ? "" : (Number(rawGramsVal) || 0),
-      targetFood,
-      otherFoods,
-      state.compMetric || "kcal",
-      state.compScope === "same-cat" ? "same-cat" : "all"
-    );
-    bindComparatorEvents();
-
-    const nextGramsInp = document.getElementById("comp-base-grams");
-    if (nextGramsInp && document.activeElement !== nextGramsInp && caretPos !== null) {
-      nextGramsInp.focus();
-      try {
-        const len = nextGramsInp.value.length;
-        const pos = Math.min(caretPos, len);
-        nextGramsInp.setSelectionRange(pos, pos);
-      } catch (_) {}
-    }
-  }
-
-  const includeRefCb = document.getElementById("comp-include-ref");
-  if (includeRefCb) {
-    includeRefCb.onchange = (e) => {
-      state.compIncludeRef = e.target.checked;
-      refreshComparatorInPlace();
-    };
-  }
-
-  const compBaseSel = document.getElementById("comp-base-food");
-  if (compBaseSel) {
-    compBaseSel.onchange = (e) => {
-      state.compBaseFoodId = e.target.value;
-      const pool = getComparatorPool();
-      if (String(state.compTargetFoodId) === String(state.compBaseFoodId)) {
-        const alt = pool.find((f) => String(f.id) !== String(state.compBaseFoodId));
-        if (alt) state.compTargetFoodId = String(alt.id);
-      }
-      refreshComparatorInPlace();
-    };
-  }
-
-  const compGramsInp = document.getElementById("comp-base-grams");
-  if (compGramsInp) {
-    compGramsInp.oninput = (e) => {
-      const raw = e.target.value;
-      state.compBaseGrams = raw === "" ? "" : Math.max(0, Number(raw) || 0);
-      const pool = getComparatorPool();
-      const baseFood =
-        pool.find((f) => String(f.id) === String(state.compBaseFoodId)) || pool[0];
-      const otherFoods = pool.filter((f) => String(f.id) !== String(baseFood.id));
-      const targetFood =
-        otherFoods.find((f) => String(f.id) === String(state.compTargetFoodId)) || otherFoods[0];
-      const safeGrams = raw === "" ? 0 : Math.max(0, Number(raw) || 0);
-      const metric = state.compMetric || "kcal";
-      const scope = state.compScope === "same-cat" ? "same-cat" : "all";
-
-      const baseFactor = safeGrams / 100;
-      const baseTotals = {
-        kcal: Math.round((Number(baseFood.kcal_100g) || 0) * baseFactor),
-        p: Number(((Number(baseFood.protein_100g) || 0) * baseFactor).toFixed(1)),
-        c: Number(((Number(baseFood.carbs_100g) || 0) * baseFactor).toFixed(1)),
-        g: Number(((Number(baseFood.fat_100g) || 0) * baseFactor).toFixed(1))
-      };
-      const summaryEl = document.getElementById("comp-base-summary");
-      if (summaryEl) {
-        summaryEl.innerHTML = `
-          <span class="font-semibold text-[#4f3e78]">${foodIcon(baseFood.category)} ${safeGrams}g di ${baseFood.name}${baseFood.isReference ? " (valori medi)" : ""}</span>
-          <span class="text-[#1f1d1a] font-medium">${baseTotals.kcal} kcal · P ${baseTotals.p}g · C ${baseTotals.c}g · G ${baseTotals.g}g</span>
-        `;
-      }
-
-      const directEl = document.getElementById("comp-direct-result");
-      if (directEl) {
-        const directEq = safeGrams > 0 ? computeFoodEquivalence(baseFood, safeGrams, targetFood, metric) : null;
-        directEl.innerHTML =
-          safeGrams <= 0
-            ? `<div class="text-xs text-[#6b655c]">Inserisci una grammatura maggiore di 0.</div>`
-            : directEq
-              ? `<div class="text-xs text-[#6b655c]">Equivale a</div>
-                 <div class="text-base font-bold text-[#6d599b]">${directEq.grams}g di ${targetFood.name}</div>
-                 <div class="text-[11px] text-[#6b655c]">${directEq.kcal} kcal · P ${directEq.p}g · C ${directEq.c}g · G ${directEq.g}g</div>`
-              : `<div class="text-xs text-[#b35329]">Impossibile confrontare su questo nutriente (valore pari a 0).</div>`;
-      }
-
-      const listSec = document.getElementById("comp-list-section");
-      if (listSec) {
-        const listCandidates =
-          scope === "same-cat"
-            ? otherFoods.filter((f) => (f.category || "Altro") === (baseFood.category || "Altro"))
-            : otherFoods;
-        const listResults =
-          safeGrams > 0
-            ? listCandidates
-                .map((f) => ({ food: f, eq: computeFoodEquivalence(baseFood, safeGrams, f, metric) }))
-                .filter((x) => x.eq !== null)
-            : [];
-
-        const gridEl = listSec.querySelector(".grid");
-        if (gridEl && listResults.length > 0) {
-          gridEl.innerHTML = listResults
-            .map(
-              ({ food, eq }) => `
-                <div class="flex items-center justify-between bg-[#fbfaf8] border border-[#ece6dc] rounded-xl px-3 py-2 text-xs gap-2">
-                  <div class="min-w-0">
-                    <div class="font-semibold text-[#1f1d1a] truncate">${foodIcon(food.category)} ${food.name} <span class="font-normal text-[#6b655c]">· ${food.category || "Altro"}${food.isReference ? " · base" : ""}</span></div>
-                    <div class="text-[11px] text-[#6b655c]">${eq.kcal} kcal · P ${eq.p}g · C ${eq.c}g · G ${eq.g}g</div>
-                  </div>
-                  <span class="px-2.5 py-1 rounded-lg bg-[#ece8f5] text-[#4f3e78] font-bold shrink-0">${eq.grams}g</span>
-                </div>
-              `
-            )
-            .join("");
-        } else if (safeGrams <= 0) {
-          refreshComparatorInPlace();
-        }
-      }
-    };
-  }
-
-  const compMetricSel = document.getElementById("comp-metric");
-  if (compMetricSel) {
-    compMetricSel.onchange = (e) => {
-      state.compMetric = e.target.value;
-      refreshComparatorInPlace();
-    };
-  }
-
-  const compTargetSel = document.getElementById("comp-target-food");
-  if (compTargetSel) {
-    compTargetSel.onchange = (e) => {
-      state.compTargetFoodId = e.target.value;
-      refreshComparatorInPlace();
-    };
-  }
-
-  document.querySelectorAll("[data-comp-scope]").forEach((btn) => {
-    btn.onclick = () => {
-      state.compScope = btn.dataset.compScope === "same-cat" ? "same-cat" : "all";
-      refreshComparatorInPlace();
-    };
-  });
-}
-
 function renderFoods() {
   const q = state.foodSearch.trim().toLowerCase();
   const groupByCategory = state.foodGroupBy === "category";
@@ -2164,8 +1336,6 @@ function renderFoods() {
         <p id="food-msg" class="text-xs text-[#b35329]"></p>
       </div>
 
-      ${buildComparatorHtml()}
-
       <div class="bg-white border border-[#e7e2da] rounded-2xl p-5 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h2 class="font-editorial text-xl font-bold text-[#1f1d1a]">Catalogo Alimenti (${filtered.length})</h2>
@@ -2183,8 +1353,6 @@ function renderFoods() {
       </div>
     </div>
   `;
-
-  bindComparatorEvents();
 
   document.querySelectorAll("[data-food-group]").forEach((btn) => {
     btn.onclick = () => {
