@@ -46,6 +46,21 @@ const CATEGORY_ICONS = {
 
 const RECIPE_ICON = "🍝";
 
+function foodIcon(categoryOrFood, maybeName = "") {
+  const cat = typeof categoryOrFood === "object" && categoryOrFood !== null
+    ? categoryOrFood.category
+    : categoryOrFood;
+  const name = typeof categoryOrFood === "object" && categoryOrFood !== null
+    ? categoryOrFood.name
+    : maybeName;
+
+  const lowerName = String(name || "").toLowerCase();
+  if (lowerName.includes("patat")) {
+    return "🥔";
+  }
+  return CATEGORY_ICONS[cat] || CATEGORY_ICONS.Altro;
+}
+
 const TAB_STYLES = {
   dashboard: { active: "bg-[#a97824] text-white", idle: "bg-[#f7efe0] text-[#7d5715] hover:bg-[#efe3cb]" },
   planner: { active: "bg-[#b35329] text-white", idle: "bg-[#f6e8e1] text-[#8c3d19] hover:bg-[#efd8cd]" },
@@ -191,7 +206,7 @@ function applyAppBranding() {
     const manifestObj = {
       name: "MyFoodPlanner",
       short_name: "MyFoodPlanner",
-      start_url: `${window.location.origin}/?v=3o`,
+      start_url: `${window.location.origin}/?v=3p`,
       scope: `${window.location.origin}/`,
       display: "standalone",
       background_color: "#fbfaf8",
@@ -239,10 +254,6 @@ function getDayNameForISO(isoDate) {
   if (Number.isNaN(dt.getTime())) return getCurrentDayObj().key;
   const idx = (dt.getDay() + 6) % 7;
   return DAYS[idx]?.key || getCurrentDayObj().key;
-}
-
-function foodIcon(category) {
-  return CATEGORY_ICONS[category] || CATEGORY_ICONS.Altro;
 }
 
 function getSavedSeason() {
@@ -738,7 +749,7 @@ function renderPlanner() {
   const pct = Math.min(100, Math.round((daySum.kcal / (goalKcal || 1)) * 100));
 
   const options = [
-    ...state.foods.map((f) => `<option value="food:${f.id}">${foodIcon(f.category)} ${f.name} (${Math.round(Number(f.kcal_100g) || 0)} kcal/100g)</option>`),
+    ...state.foods.map((f) => `<option value="food:${f.id}">${foodIcon(f)} ${f.name} (${Math.round(Number(f.kcal_100g) || 0)} kcal/100g)</option>`),
     ...state.recipes.map((r) => {
       const ings = state.recipeIngredients.filter((x) => String(x.recipe_id) === String(r.id));
       const p100 = Math.round(calcIngredientsTotals(ings).per100.kcal);
@@ -814,7 +825,7 @@ function renderPlanner() {
                           const isFood = it.source_type === "food";
                           const fObj = isFood ? state.foods.find((f) => String(f.id) === String(it.source_id)) : null;
                           const rObj = !isFood ? state.recipes.find((r) => String(r.id) === String(it.source_id)) : null;
-                          const icon = isFood ? foodIcon(fObj?.category) : RECIPE_ICON;
+                          const icon = isFood ? foodIcon(fObj) : RECIPE_ICON;
                           const label = isFood ? (fObj?.name || "Alimento") : (rObj?.name || "Ricetta");
                           const kcal = Math.round(entryMacros(it).kcal);
                           return `
@@ -938,7 +949,7 @@ function renderPlanner() {
 function renderRecipes() {
   const draftTot = calcIngredientsTotals(state.draftIngredients);
   const foodOpts = state.foods
-    .map((f) => `<option value="${f.id}">${foodIcon(f.category)} ${f.name} (${Math.round(Number(f.kcal_100g) || 0)} kcal/100g)</option>`)
+    .map((f) => `<option value="${f.id}">${foodIcon(f)} ${f.name} (${Math.round(Number(f.kcal_100g) || 0)} kcal/100g)</option>`)
     .join("");
 
   contentEl.innerHTML = `
@@ -967,7 +978,7 @@ function renderRecipes() {
                     const f = state.foods.find((x) => String(x.id) === String(ing.food_id));
                     return `
                       <div class="flex items-center justify-between bg-[#fbfaf8] border border-[#ece6dc] rounded-xl px-3 py-2 text-xs">
-                        <span>${foodIcon(f?.category)} <strong>${f?.name || "Alimento"}</strong> · ${ing.grams}g</span>
+                        <span>${foodIcon(f)} <strong>${f?.name || "Alimento"}</strong> · ${ing.grams}g</span>
                         <button data-rm-ing="${idx}" type="button" class="text-[#b35329] font-semibold">Rimuovi</button>
                       </div>
                     `;
@@ -1004,7 +1015,7 @@ function renderRecipes() {
                       <div class="text-[#6b655c]">${ings
                         .map((i) => {
                           const fObj = state.foods.find((f) => String(f.id) === String(i.food_id));
-                          return `${foodIcon(fObj?.category)} ${fObj?.name || "Alimento"} ${i.grams}g`;
+                          return `${foodIcon(fObj)} ${fObj?.name || "Alimento"} ${i.grams}g`;
                         })
                         .join(" · ")}</div>
                     </div>
@@ -1183,7 +1194,7 @@ function renderShopping() {
                               <div class="flex items-center justify-between gap-2">
                                 <label class="flex items-center gap-2.5 cursor-pointer select-none flex-1">
                                   <input data-shop-check="${it.key}" type="checkbox" ${isChecked ? "checked" : ""} class="w-4 h-4 accent-[#4f7748] rounded shrink-0" />
-                                  <span class="${isChecked ? "line-through text-[#9a9389]" : "text-[#1f1d1a] font-semibold text-sm"}">${foodIcon(it.category)} ${it.name}</span>
+                                  <span class="${isChecked ? "line-through text-[#9a9389]" : "text-[#1f1d1a] font-semibold text-sm"}">${foodIcon(it.category, it.name)} ${it.name}</span>
                                 </label>
                                 <strong class="text-sm ${isChecked ? "text-[#9a9389]" : "text-[#3c5e36]"} shrink-0">${Math.round(it.grams)}g</strong>
                               </div>
@@ -1307,7 +1318,7 @@ function renderFoods() {
     return `
       <div class="flex items-center justify-between bg-[#fbfaf8] border border-[#ece6dc] rounded-xl px-3.5 py-2.5 text-xs gap-2">
         <div>
-          <div class="font-semibold text-sm text-[#1f1d1a]">${foodIcon(f.category)} ${f.name} <span class="text-xs font-normal text-[#6b655c]">· ${f.category || "Altro"}</span></div>
+          <div class="font-semibold text-sm text-[#1f1d1a]">${foodIcon(f)} ${f.name} <span class="text-xs font-normal text-[#6b655c]">· ${f.category || "Altro"}</span></div>
           <div class="text-[#6b655c]">${Math.round(Number(f.kcal_100g) || 0)} kcal · P ${Number(f.protein_100g) || 0}g · C ${Number(f.carbs_100g) || 0}g · G ${Number(f.fat_100g) || 0}g / 100g${extra ? ` · ${extra}` : ""}</div>
         </div>
         <button data-del-food="${f.id}" type="button" class="text-[#b35329] hover:underline font-semibold shrink-0">Elimina</button>
@@ -1922,7 +1933,7 @@ if (btnForgotPassword) {
     setMsg("Invio link di recupero...");
     try {
       const { error } = await db.auth.resetPasswordForEmail(email, {
-        redirectTo: `${window.location.origin}/?v=3o`
+        redirectTo: `${window.location.origin}/?v=3p`
       });
       if (error) return setMsg("Errore recupero password: " + error.message);
       setMsg("Email inviata! Controlla la casella di posta (anche Spam) per reimpostare la password.");
