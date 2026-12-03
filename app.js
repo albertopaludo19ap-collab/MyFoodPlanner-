@@ -27,6 +27,7 @@ const CATEGORIES = [
   "Altro"
 ];
 const TIMINGS = ["Mattina", "Pre-workout", "Post-workout", "Pasti", "Sera", "Giornaliero"];
+const SEASON_STORAGE_KEY = "myfoodplanner_season";
 
 const CATEGORY_ICONS = {
   Cereali: "🌾",
@@ -190,7 +191,7 @@ function applyAppBranding() {
     const manifestObj = {
       name: "MyFoodPlanner",
       short_name: "MyFoodPlanner",
-      start_url: `${window.location.origin}/?v=3n`,
+      start_url: `${window.location.origin}/?v=3o`,
       scope: `${window.location.origin}/`,
       display: "standalone",
       background_color: "#fbfaf8",
@@ -244,9 +245,19 @@ function foodIcon(category) {
   return CATEGORY_ICONS[category] || CATEGORY_ICONS.Altro;
 }
 
+function getSavedSeason() {
+  const saved = localStorage.getItem(SEASON_STORAGE_KEY);
+  return saved === "estate" ? "estate" : "inverno";
+}
+
+function getSeasonLabel(seasonVal = state.season) {
+  return seasonVal === "estate" ? "Dieta Estiva" : "Dieta Invernale";
+}
+
 const state = {
   user: null,
   activeTab: "dashboard",
+  season: getSavedSeason(),
   selectedDay: getCurrentDayObj().key,
   selectedDate: getTodayISO(),
   foodSearch: "",
@@ -266,6 +277,33 @@ const state = {
   dailySupplements: {},
   supplementShopping: []
 };
+
+function getSeasonPlan() {
+  return state.weeklyPlan.filter((x) => (x.season || "inverno") === state.season);
+}
+
+function syncSeasonButtons() {
+  document.querySelectorAll("#season-switcher .season-btn").forEach((btn) => {
+    const active = btn.dataset.season === state.season;
+    btn.classList.toggle("is-active", active);
+    btn.setAttribute("aria-pressed", String(active));
+  });
+}
+
+function bindSeasonSwitcher() {
+  syncSeasonButtons();
+  document.querySelectorAll("#season-switcher .season-btn").forEach((btn) => {
+    btn.onclick = () => {
+      const nextSeason = btn.dataset.season;
+      if (!nextSeason || nextSeason === state.season) return;
+      state.season = nextSeason;
+      localStorage.setItem(SEASON_STORAGE_KEY, nextSeason);
+      syncSeasonButtons();
+      updateHeader();
+      render();
+    };
+  });
+}
 
 function setMsg(text) {
   if (msgEl) msgEl.textContent = text;
@@ -397,7 +435,7 @@ function buildShoppingItems() {
     map.set(key, prev);
   }
 
-  state.weeklyPlan.forEach((item) => {
+  getSeasonPlan().forEach((item) => {
     const planGrams = Number(item.grams) || 0;
     if (planGrams <= 0) return;
 
@@ -455,7 +493,7 @@ async function saveDailyTargetKcal(dayKey, kcalVal) {
 
 function updateHeader() {
   if (headerKcalEl) {
-    headerKcalEl.textContent = `Sincronizzato con il tuo account · ${state.user?.email || ""}`;
+    headerKcalEl.textContent = `${getSeasonLabel()} · ${state.user?.email || ""}`;
   }
 }
 
@@ -516,7 +554,10 @@ async function loadCoreData() {
   state.foods = fRes.data || [];
   state.recipes = rRes.data || [];
   state.recipeIngredients = riRes.data || [];
-  state.weeklyPlan = pRes.data || [];
+  state.weeklyPlan = (pRes.data || []).map((row) => ({
+    ...row,
+    season: row.season || "inverno"
+  }));
   state.supplements = (sRes.data || []).map((s) => ({
     ...s,
     brand: s.brand || "",
@@ -540,8 +581,9 @@ async function loadCoreData() {
 }
 
 function renderDashboard() {
+  const seasonPlan = getSeasonPlan();
   const todayObj = getCurrentDayObj();
-  const todayMeals = state.weeklyPlan.filter((x) => x.day_of_week === todayObj.key);
+  const todayMeals = seasonPlan.filter((x) => x.day_of_week === todayObj.key);
   const todaySum = sumMacros(todayMeals);
 
   const shopItems = buildShoppingItems();
@@ -556,7 +598,7 @@ function renderDashboard() {
       <div class="bg-white border border-[#e7e2da] rounded-2xl p-5 space-y-3.5">
         <div class="flex items-start justify-between gap-3">
           <div>
-            <p class="text-xs font-semibold uppercase tracking-wide text-[#7d5715]">Pasti del giorno</p>
+            <p class="text-xs font-semibold uppercase tracking-wide text-[#7d5715]">Pasti del giorno · ${getSeasonLabel()}</p>
             <h2 class="font-editorial text-2xl sm:text-3xl font-bold text-[#1f1d1a] mt-1 leading-snug">
               Ehi, oggi è ${todayObj.lower}, hai già preparato i tuoi pasti?
             </h2>
@@ -578,7 +620,7 @@ function renderDashboard() {
           <span class="px-2.5 py-1 rounded-lg bg-[#e8f0e6] text-[#3c5e36] text-xs font-semibold shrink-0">${shopChecked} / ${shopItems.length}</span>
         </div>
         <p class="text-xs text-[#6b655c]">
-          Lista alimenti settimanale: <strong>${Math.max(0, shopItems.length - shopChecked)}</strong> da spuntare · Lista integratori: <strong>${Math.max(0, state.supplementShopping.length - supShopChecked)}</strong> da acquistare.
+          Lista alimenti (${getSeasonLabel()}): <strong>${Math.max(0, shopItems.length - shopChecked)}</strong> da spuntare · Lista integratori: <strong>${Math.max(0, state.supplementShopping.length - supShopChecked)}</strong> da acquistare.
         </p>
         <div class="flex flex-wrap gap-2">
           <button data-jump="shopping" type="button" class="px-4 py-2 rounded-xl bg-[#4f7748] hover:bg-[#3e6038] text-white text-xs font-semibold transition">Apri Lista Spesa</button>
@@ -628,9 +670,10 @@ function renderDashboard() {
 }
 
 function renderMacro() {
-  const dayItems = state.weeklyPlan.filter((x) => x.day_of_week === state.selectedDay);
+  const seasonPlan = getSeasonPlan();
+  const dayItems = seasonPlan.filter((x) => x.day_of_week === state.selectedDay);
   const daySum = sumMacros(dayItems);
-  const weekSum = sumMacros(state.weeklyPlan);
+  const weekSum = sumMacros(seasonPlan);
 
   const tKcal = getGoalKcalForDay(state.selectedDay);
   const tWeekKcal = getWeeklyGoalKcal();
@@ -649,7 +692,7 @@ function renderMacro() {
     <div class="space-y-4">
       <div class="bg-white border border-[#e7e2da] rounded-2xl p-5 space-y-3.5">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h2 class="font-editorial text-2xl font-bold text-[#5e4b25]">Recap Giornaliero · ${state.selectedDay}</h2>
+          <h2 class="font-editorial text-2xl font-bold text-[#5e4b25]">Recap Giornaliero · ${state.selectedDay} (${getSeasonLabel()})</h2>
           <select id="macro-day-select" class="bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3 py-1.5 text-xs font-semibold text-[#1f1d1a]">
             ${DAYS.map((d) => `<option value="${d.key}" ${d.key === state.selectedDay ? "selected" : ""}>${d.key}</option>`).join("")}
           </select>
@@ -667,7 +710,7 @@ function renderMacro() {
       </div>
 
       <div class="bg-white border border-[#e7e2da] rounded-2xl p-5 space-y-3.5">
-        <h2 class="font-editorial text-2xl font-bold text-[#5e4b25]">Recap Settimanale</h2>
+        <h2 class="font-editorial text-2xl font-bold text-[#5e4b25]">Recap Settimanale · ${getSeasonLabel()}</h2>
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
           ${macros.map((m) => `
             <div class="bg-[#fbfaf8] border border-[#ece6dc] rounded-xl p-3 space-y-1">
@@ -688,7 +731,8 @@ function renderMacro() {
 }
 
 function renderPlanner() {
-  const dayItems = state.weeklyPlan.filter((x) => x.day_of_week === state.selectedDay);
+  const seasonPlan = getSeasonPlan();
+  const dayItems = seasonPlan.filter((x) => x.day_of_week === state.selectedDay);
   const daySum = sumMacros(dayItems);
   const goalKcal = getGoalKcalForDay(state.selectedDay);
   const pct = Math.min(100, Math.round((daySum.kcal / (goalKcal || 1)) * 100));
@@ -713,7 +757,7 @@ function renderPlanner() {
       <div class="grid grid-cols-7 gap-1.5 sm:gap-2">
         ${DAYS.map((d) => {
           const active = d.key === state.selectedDay;
-          const dKcal = Math.round(sumMacros(state.weeklyPlan.filter((x) => x.day_of_week === d.key)).kcal);
+          const dKcal = Math.round(sumMacros(seasonPlan.filter((x) => x.day_of_week === d.key)).kcal);
           return `
             <button data-day="${d.key}" type="button" class="day-btn py-2 px-1 rounded-xl text-center transition border ${
               active
@@ -731,7 +775,7 @@ function renderPlanner() {
         <div class="flex items-center justify-between gap-2">
           <div class="flex items-baseline gap-2">
             <span class="font-editorial text-3xl font-bold text-[#1f1d1a]">${Math.round(daySum.kcal)}</span>
-            <span class="text-sm text-[#6b655c]">kcal · ${state.selectedDay}</span>
+            <span class="text-sm text-[#6b655c]">kcal · ${state.selectedDay} · ${getSeasonLabel()}</span>
           </div>
           <label class="flex items-center gap-2 text-sm text-[#6b655c]">
             <span>Obiettivo</span>
@@ -750,7 +794,7 @@ function renderPlanner() {
 
       <div class="space-y-3.5">
         ${MEALS.map((meal, mIdx) => {
-          const items = state.weeklyPlan.filter((x) => x.day_of_week === state.selectedDay && x.meal_type === meal);
+          const items = seasonPlan.filter((x) => x.day_of_week === state.selectedDay && x.meal_type === meal);
           const mSum = sumMacros(items);
           const mealColor = mIdx % 2 === 0 ? "text-[#b35329]" : "text-[#4f7748]";
           const initPreview = Math.round(previewSourceKcal(defaultSource, 100));
@@ -861,7 +905,8 @@ function renderPlanner() {
           meal_type: mealType,
           source_type: sourceType,
           source_id: sourceId,
-          grams
+          grams,
+          season: state.season
         })
         .select()
         .single();
@@ -869,7 +914,10 @@ function renderPlanner() {
       if (error) {
         if (msgBox) msgBox.textContent = "Errore: " + error.message;
       } else {
-        state.weeklyPlan.push(data);
+        state.weeklyPlan.push({
+          ...data,
+          season: data.season || state.season
+        });
         render();
       }
     };
@@ -1088,7 +1136,7 @@ function renderShopping() {
       <div class="bg-white border border-[#e7e2da] rounded-2xl p-5 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 class="font-editorial text-2xl font-bold text-[#4f7748]">Lista Spesa</h2>
+            <h2 class="font-editorial text-2xl font-bold text-[#4f7748]">Lista Spesa · ${getSeasonLabel()}</h2>
             <p class="text-xs text-[#6b655c]">Spuntati: ${checkedCount} / ${allItems.length} · Marca e negozio salvati sull'alimento</p>
           </div>
           <div class="flex items-center gap-2">
@@ -1108,7 +1156,7 @@ function renderShopping() {
       ${
         orderedGroups.length === 0
           ? `<div class="bg-white border border-[#e7e2da] rounded-2xl p-5 text-sm text-[#7a746b]">
-              Nessun elemento nella lista spesa. Aggiungi alimenti o ricette nella scheda <strong>Piano</strong>.
+              Nessun elemento nella lista spesa per ${getSeasonLabel()}. Aggiungi alimenti o ricette nella scheda <strong>Piano</strong>.
             </div>`
           : orderedGroups
               .map((gName) => {
@@ -1781,6 +1829,7 @@ function renderSupplements() {
 }
 
 function render() {
+  syncSeasonButtons();
   document.querySelectorAll(".tab-btn").forEach((btn) => {
     const tab = btn.dataset.tab;
     const active = tab === state.activeTab;
@@ -1812,6 +1861,7 @@ async function showApp(user) {
   state.user = user;
   authScreen.classList.add("hidden");
   appScreen.classList.remove("hidden");
+  bindSeasonSwitcher();
   bindTabs();
   contentEl.innerHTML = `<p class="text-xs text-[#6b655c]">Caricamento dati...</p>`;
   await loadCoreData();
@@ -1872,7 +1922,7 @@ if (btnForgotPassword) {
     setMsg("Invio link di recupero...");
     try {
       const { error } = await db.auth.resetPasswordForEmail(email, {
-        redirectTo: `${window.location.origin}/?v=3n`
+        redirectTo: `${window.location.origin}/?v=3o`
       });
       if (error) return setMsg("Errore recupero password: " + error.message);
       setMsg("Email inviata! Controlla la casella di posta (anche Spam) per reimpostare la password.");
