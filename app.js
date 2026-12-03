@@ -1813,6 +1813,23 @@ function renderAi() {
   const proposedDays = state.ai.days && typeof state.ai.days === "object" ? state.ai.days : {};
   const dayEntries = Object.entries(proposedDays).filter(([, list]) => Array.isArray(list) && list.length > 0);
 
+  let readyCount = 0;
+  let missingCount = 0;
+  let estimatedKcal = 0;
+
+  dayEntries.forEach(([, mealList]) => {
+    mealList.forEach((row) => {
+      const resolved = resolveAiSource(row.source_name);
+      const grams = Number(row.grams) || 100;
+      if (resolved && grams > 0) {
+        readyCount += 1;
+        estimatedKcal += previewSourceKcal(`${resolved.source_type}:${resolved.source_id}`, grams);
+      } else {
+        missingCount += 1;
+      }
+    });
+  });
+
   contentEl.innerHTML = `
     <div class="space-y-4">
       <div class="bg-white border border-[#e7e2da] rounded-2xl p-5 space-y-3.5">
@@ -1868,7 +1885,7 @@ function renderAi() {
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 class="font-editorial text-xl font-bold text-[#23474d]">Piano proposto</h3>
-                  <p class="text-xs text-[#6b655c]">Puoi aggiungere queste voci direttamente al tuo Piano settimanale.</p>
+                  <p class="text-xs text-[#6b655c]">Voci pronte: <strong>${readyCount}</strong>${missingCount > 0 ? ` · Non trovate: <strong>${missingCount}</strong>` : ""} · Stima: <strong>${Math.round(estimatedKcal)} kcal</strong></p>
                 </div>
                 <button id="btn-ai-apply" type="button" class="px-4 py-2 rounded-xl bg-[#4f7748] hover:bg-[#3e6038] text-white text-xs font-semibold transition">Applica al Piano</button>
               </div>
@@ -1881,12 +1898,14 @@ function renderAi() {
                       ${mealList
                         .map((row) => {
                           const resolved = resolveAiSource(row.source_name);
+                          const grams = Number(row.grams) || 100;
+                          const itemKcal = resolved ? Math.round(previewSourceKcal(`${resolved.source_type}:${resolved.source_id}`, grams)) : null;
                           const statusBadge = resolved
-                            ? `<span class="text-[#4f7748] font-semibold">Pronto</span>`
+                            ? `<span class="text-[#4f7748] font-semibold">Pronto${itemKcal !== null ? ` · ${itemKcal} kcal` : ""}</span>`
                             : `<span class="text-[#b35329] font-semibold">Non trovato nel catalogo</span>`;
                           return `
                             <div class="flex items-center justify-between gap-2 border-t border-[#f0ece4] pt-1.5">
-                              <span><strong>${row.meal_type || "Pasto"}</strong> · ${row.source_name || "Elemento"} · ${Number(row.grams) || 100}g</span>
+                              <span><strong>${row.meal_type || "Pasto"}</strong> · ${row.source_name || "Elemento"} · ${grams}g</span>
                               ${statusBadge}
                             </div>
                           `;
