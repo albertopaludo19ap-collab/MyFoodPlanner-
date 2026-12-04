@@ -256,6 +256,19 @@ function getDayNameForISO(isoDate) {
   return DAYS[idx]?.key || getCurrentDayObj().key;
 }
 
+function getDateISOForWeekDay(dayKey) {
+  const targetIdx = DAYS.findIndex((d) => d.key === dayKey);
+  if (targetIdx === -1) return getTodayISO();
+  const now = new Date();
+  const todayIdx = (now.getDay() + 6) % 7;
+  const diff = targetIdx - todayIdx;
+  const targetDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diff);
+  const y = targetDate.getFullYear();
+  const m = String(targetDate.getMonth() + 1).padStart(2, "0");
+  const d = String(targetDate.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
 function getSavedSeason() {
   const saved = localStorage.getItem(SEASON_STORAGE_KEY);
   return saved === "estate" ? "estate" : "inverno";
@@ -672,8 +685,10 @@ function renderDashboard() {
   });
 
   document.querySelectorAll("[data-jump-day]").forEach((btn) => {
-    btn.onclick = () => {
+    btn.onclick = async () => {
       state.selectedDay = btn.dataset.jumpDay;
+      state.selectedDate = getDateISOForWeekDay(state.selectedDay);
+      await loadDailySupplementsForDate(state.selectedDate);
       state.activeTab = "planner";
       render();
     };
@@ -735,8 +750,10 @@ function renderMacro() {
     </div>
   `;
 
-  document.getElementById("macro-day-select").onchange = (e) => {
+  document.getElementById("macro-day-select").onchange = async (e) => {
     state.selectedDay = e.target.value;
+    state.selectedDate = getDateISOForWeekDay(state.selectedDay);
+    await loadDailySupplementsForDate(state.selectedDate);
     renderMacro();
   };
 }
@@ -748,39 +765,45 @@ function renderPlanner() {
   const goalKcal = getGoalKcalForDay(state.selectedDay);
   const pct = Math.min(100, Math.round((daySum.kcal / (goalKcal || 1)) * 100));
 
-const groupedFoodOptions = [];
-const knownCats = new Set();
+  const targetLogDate = getDayNameForISO(state.selectedDate) === state.selectedDay
+    ? state.selectedDate
+    : getDateISOForWeekDay(state.selectedDay);
 
-CATEGORIES.forEach((cat) => {
-  const itemsInCat = state.foods.filter((f) => (f.category || "Altro") === cat);
-  if (itemsInCat.length > 0) {
-    knownCats.add(cat);
-    const optsHtml = itemsInCat
+  const daySupplements = getScheduledSupplementsForDay(state.selectedDay);
+  const daySupTakenCount = daySupplements.filter((s) => Boolean(state.dailySupplements[String(s.id)])).length;
+
+  const groupedFoodOptions = [];
+  const knownCats = new Set();
+
+  CATEGORIES.forEach((cat) => {
+    const itemsInCat = state.foods.filter((f) => (f.category || "Altro") === cat);
+    if (itemsInCat.length > 0) {
+      knownCats.add(cat);
+      const optsHtml = itemsInCat
+        .map((f) => `<option value="food:${f.id}">${foodIcon(f)} ${f.name} (${Math.round(Number(f.kcal_100g) || 0)} kcal/100g)</option>`)
+        .join("");
+      groupedFoodOptions.push(`<optgroup label="${foodIcon(cat)} ${cat}">${optsHtml}</optgroup>`);
+    }
+  });
+
+  const otherFoods = state.foods.filter((f) => !knownCats.has(f.category || "Altro"));
+  if (otherFoods.length > 0) {
+    const optsHtml = otherFoods
       .map((f) => `<option value="food:${f.id}">${foodIcon(f)} ${f.name} (${Math.round(Number(f.kcal_100g) || 0)} kcal/100g)</option>`)
       .join("");
-    groupedFoodOptions.push(`<optgroup label="${foodIcon(cat)} ${cat}">${optsHtml}</optgroup>`);
+    groupedFoodOptions.push(`<optgroup label="🍽️ Altro">${optsHtml}</optgroup>`);
   }
-});
 
-const otherFoods = state.foods.filter((f) => !knownCats.has(f.category || "Altro"));
-if (otherFoods.length > 0) {
-  const optsHtml = otherFoods
-    .map((f) => `<option value="food:${f.id}">${foodIcon(f)} ${f.name} (${Math.round(Number(f.kcal_100g) || 0)} kcal/100g)</option>`)
-    .join("");
-  groupedFoodOptions.push(`<optgroup label="🍽️ Altro">${optsHtml}</optgroup>`);
-}
+  const recipeOptions = state.recipes.map((r) => {
+    const ings = state.recipeIngredients.filter((x) => String(x.recipe_id) === String(r.id));
+    const p100 = Math.round(calcIngredientsTotals(ings).per100.kcal);
+    return `<option value="recipe:${r.id}">${RECIPE_ICON} ${r.name} (${p100} kcal/100g)</option>`;
+  });
 
-const recipeOptions = state.recipes.map((r) => {
-  const ings = state.recipeIngredients.filter((x) => String(x.recipe_id) === String(r.id));
-  const p100 = Math.round(calcIngredientsTotals(ings).per100.kcal);
-  return `<option value="recipe:${r.id}">${RECIPE_ICON} ${r.name} (${p100} kcal/100g)</option>`;
-});
-
-const options = [
-  ...groupedFoodOptions,
-  ...(recipeOptions.length > 0 ? [`<optgroup label="${RECIPE_ICON} Ricette">${recipeOptions.join("")}</optgroup>`] : [])
-].join("");
-
+  const options = [
+    ...groupedFoodOptions,
+    ...(recipeOptions.length > 0 ? [`<optgroup label="${RECIPE_ICON} Ricette">${recipeOptions.join("")}</optgroup>`] : [])
+  ].join("");
 
   const defaultSource = state.foods[0]
     ? `food:${state.foods[0].id}`
@@ -826,6 +849,41 @@ const options = [
           <span>P ${Math.round(daySum.p)}g · C ${Math.round(daySum.c)}g · G ${Math.round(daySum.g)}g</span>
         </div>
         <p id="planner-goal-msg" class="text-xs text-[#b35329]"></p>
+      </div>
+
+      <div class="bg-white border border-[#e7e2da] rounded-2xl p-4 sm:p-5 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="font-editorial text-2xl font-bold text-[#3f727a]">Integratori · ${state.selectedDay}</h2>
+            <p class="text-xs text-[#6b655c]">Previsti per ${state.selectedDay.toLowerCase()} · Assunti: ${daySupTakenCount} / ${daySupplements.length}</p>
+          </div>
+          <button id="planner-open-sups" type="button" class="px-3 py-1.5 rounded-xl bg-[#e5eff1] hover:bg-[#d6e6e9] text-[#2c555c] text-xs font-semibold transition shrink-0">Gestisci</button>
+        </div>
+
+        ${
+          daySupplements.length === 0
+            ? `<p class="text-sm text-[#7a746b]">Nessun integratore programmato per ${state.selectedDay.toLowerCase()}.</p>`
+            : `<div class="space-y-1.5">
+                ${daySupplements.map((s) => {
+                  const idStr = String(s.id);
+                  const taken = Boolean(state.dailySupplements[idStr]);
+                  const meta = [s.brand, s.dosage || "Dose libera", s.timing || "Giornaliero"].filter(Boolean).join(" · ");
+                  return `
+                    <div class="flex items-center justify-between bg-[#fbfaf8] border border-[#ece6dc] rounded-xl px-3.5 py-2 text-xs gap-2">
+                      <label class="flex items-center gap-2.5 cursor-pointer select-none flex-1">
+                        <input data-planner-sup-check="${idStr}" type="checkbox" ${taken ? "checked" : ""} class="w-4 h-4 accent-[#3f727a] rounded shrink-0" />
+                        <div>
+                          <div class="${taken ? "line-through text-[#9a9389]" : "font-semibold text-sm text-[#1f1d1a]"}">${s.name}</div>
+                          ${meta ? `<div class="text-[11px] text-[#6b655c]">${meta}</div>` : ""}
+                        </div>
+                      </label>
+                      <span class="text-[11px] font-semibold ${taken ? "text-[#4f7748]" : "text-[#2c555c]"} shrink-0">${taken ? "Assunto" : (s.timing || "Previsto")}</span>
+                    </div>
+                  `;
+                }).join("")}
+              </div>`
+        }
+        <p id="planner-sup-msg" class="text-xs text-[#b35329]"></p>
       </div>
 
       <div class="space-y-3.5">
@@ -897,10 +955,48 @@ const options = [
     };
   }
 
-  document.querySelectorAll(".day-btn").forEach((b) => {
-    b.onclick = () => {
-      state.selectedDay = b.dataset.day;
+  const openSupsBtn = document.getElementById("planner-open-sups");
+  if (openSupsBtn) {
+    openSupsBtn.onclick = () => {
+      state.activeTab = "supplements";
       render();
+    };
+  }
+
+  document.querySelectorAll(".day-btn").forEach((b) => {
+    b.onclick = async () => {
+      state.selectedDay = b.dataset.day;
+      state.selectedDate = getDateISOForWeekDay(state.selectedDay);
+      await loadDailySupplementsForDate(state.selectedDate);
+      render();
+    };
+  });
+
+  document.querySelectorAll("[data-planner-sup-check]").forEach((cb) => {
+    cb.onchange = async () => {
+      const supId = cb.dataset.plannerSupCheck;
+      const taken = cb.checked;
+      state.dailySupplements[supId] = taken;
+      state.selectedDate = targetLogDate;
+      renderPlanner();
+
+      const { error } = await db
+        .from("daily_supplements")
+        .upsert(
+          {
+            user_id: state.user.id,
+            supplement_id: supId,
+            log_date: targetLogDate,
+            taken,
+            updated_at: new Date().toISOString()
+          },
+          { onConflict: "user_id,supplement_id,log_date" }
+        );
+
+      if (error) {
+        const pSupMsg = document.getElementById("planner-sup-msg");
+        if (pSupMsg) pSupMsg.textContent = "Errore salvataggio integratore: " + error.message;
+      }
     };
   });
 
@@ -1407,8 +1503,8 @@ function renderFoods() {
           </select>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-          <input id="food-brand" type="text" placeholder="Marca (facoltativa)" class="bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3.5 py-2 text-sm text-[#1f1d1a]" />
-          <input id="food-store" type="text" placeholder="Negozio (es. Carrefour, Tosano, Coop)" class="bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3.5 py-2 text-sm text-[#1f1d1a]" />
+          <input id="food-brand" type="text" placeholder="Marca (facoltativa)" class="bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3.5 py-2.5 text-sm text-[#1f1d1a]" />
+          <input id="food-store" type="text" placeholder="Negozio (es. Carrefour, Tosano, Coop)" class="bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3.5 py-2.5 text-sm text-[#1f1d1a]" />
         </div>
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
           <input id="food-kcal" type="number" step="any" placeholder="Kcal / 100g" class="bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3 py-2 text-sm text-[#1f1d1a]" />
@@ -1703,6 +1799,7 @@ function renderSupplements() {
     const val = e.target.value;
     if (!val) return;
     state.selectedDate = val;
+    state.selectedDay = getDayNameForISO(val);
     await loadDailySupplementsForDate(val);
     renderSupplements();
   };
