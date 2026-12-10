@@ -208,7 +208,7 @@ function applyAppBranding() {
     const manifestObj = {
       name: "MyFoodPlanner",
       short_name: "MyFoodPlanner",
-      start_url: `${window.location.origin}/?v=4d`,
+      start_url: `${window.location.origin}/?v=4e`,
       scope: `${window.location.origin}/`,
       display: "standalone",
       background_color: "#fbfaf8",
@@ -348,6 +348,7 @@ const state = {
   selectedDate: getTodayISO(),
   foodSearch: "",
   foodGroupBy: "none",
+  shoppingSubTab: "list",
   shoppingFilter: "",
   shoppingGroupBy: "store",
   shoppingNotes: {},
@@ -770,7 +771,8 @@ function renderDashboard() {
           Lista alimenti (${getSeasonLabel()}): <strong>${Math.max(0, shopItems.length - shopChecked)}</strong> da spuntare · Spesa settimanale: <strong>${state.weeklyShopping.length}</strong> voci · Lista integratori: <strong>${Math.max(0, state.supplementShopping.length - supShopChecked)}</strong> da acquistare.
         </p>
         <div class="flex flex-wrap gap-2">
-          <button data-jump="shopping" type="button" class="px-4 py-2 rounded-xl bg-[#4f7748] hover:bg-[#3e6038] text-white text-xs font-semibold transition">Apri Lista Spesa</button>
+          <button data-jump-shop-sub="list" type="button" class="px-4 py-2 rounded-xl bg-[#4f7748] hover:bg-[#3e6038] text-white text-xs font-semibold transition">Apri Lista Spesa</button>
+          <button data-jump-shop-sub="weekly" type="button" class="px-4 py-2 rounded-xl bg-[#f7efe0] hover:bg-[#efe3cb] text-[#7d5715] text-xs font-semibold transition">Spesa Settimanale (${state.weeklyShopping.length})</button>
           <button data-jump="supplements" type="button" class="px-4 py-2 rounded-xl bg-[#e5eff1] hover:bg-[#d6e6e9] text-[#2c555c] text-xs font-semibold transition">Spesa Integratori</button>
         </div>
       </div>
@@ -803,6 +805,14 @@ function renderDashboard() {
   document.querySelectorAll("[data-jump]").forEach((btn) => {
     btn.onclick = () => {
       state.activeTab = btn.dataset.jump;
+      render();
+    };
+  });
+
+  document.querySelectorAll("[data-jump-shop-sub]").forEach((btn) => {
+    btn.onclick = () => {
+      state.activeTab = "shopping";
+      state.shoppingSubTab = btn.dataset.jumpShopSub === "weekly" ? "weekly" : "list";
       render();
     };
   });
@@ -1349,152 +1359,60 @@ function renderRecipes() {
 }
 
 function renderShopping() {
-  const q = state.shoppingFilter.trim().toLowerCase();
+  const isWeeklyPage = state.shoppingSubTab === "weekly";
   const allItems = buildShoppingItems();
-  const visibleItems = q
-    ? allItems.filter(
-        (it) =>
-          (it.name || "").toLowerCase().includes(q) ||
-          (it.category || "").toLowerCase().includes(q) ||
-          (it.brand || "").toLowerCase().includes(q) ||
-          (it.store || "").toLowerCase().includes(q) ||
-          (it.notes || "").toLowerCase().includes(q)
-      )
-    : allItems;
-
   const checkedCount = allItems.filter((it) => Boolean(state.shoppingChecks[it.key])).length;
-  const groupBy = state.shoppingGroupBy === "category" ? "category" : "store";
 
-  const grouped = new Map();
-  visibleItems.forEach((it) => {
-    const groupKey = groupBy === "store"
-      ? ((it.store || "").trim() || "Negozio da assegnare")
-      : ((it.category || "").trim() || "Altro");
-    if (!grouped.has(groupKey)) grouped.set(groupKey, []);
-    grouped.get(groupKey).push(it);
-  });
+  const subNavHtml = `
+    <div class="bg-white border border-[#e7e2da] rounded-2xl p-2 flex items-center gap-2">
+      <button data-shop-subtab="list" type="button" class="flex-1 py-2.5 px-3.5 rounded-xl text-xs font-semibold transition ${
+        !isWeeklyPage
+          ? "bg-[#4f7748] text-white shadow-xs"
+          : "bg-[#e8f0e6] text-[#3c5e36] hover:bg-[#dce8da]"
+      }">
+        Lista Spesa (${checkedCount}/${allItems.length})
+      </button>
+      <button data-shop-subtab="weekly" type="button" class="flex-1 py-2.5 px-3.5 rounded-xl text-xs font-semibold transition ${
+        isWeeklyPage
+          ? "bg-[#a97824] text-white shadow-xs"
+          : "bg-[#f7efe0] text-[#7d5715] hover:bg-[#efe3cb]"
+      }">
+        Spesa Settimanale (${state.weeklyShopping.length})
+      </button>
+    </div>
+  `;
 
-  const orderedGroups = Array.from(grouped.keys()).sort((a, b) => {
-    if (a === "Negozio da assegnare") return 1;
-    if (b === "Negozio da assegnare") return -1;
-    if (groupBy === "category") {
-      const ia = CATEGORIES.indexOf(a);
-      const ib = CATEGORIES.indexOf(b);
-      if (ia !== -1 && ib !== -1) return ia - ib;
-      if (ia !== -1) return -1;
-      if (ib !== -1) return 1;
-    }
-    return a.localeCompare(b);
-  });
+  if (isWeeklyPage) {
+    let weeklyGramsTotal = 0;
+    const weeklyTotals = state.weeklyShopping.reduce(
+      (acc, wItem) => {
+        const gr = Number(wItem.grams) || 0;
+        weeklyGramsTotal += gr;
+        const food = state.foods.find((f) => String(f.id) === String(wItem.foodId));
+        const m = calcFoodMacrosForGrams(food, gr);
+        acc.kcal += m.kcal;
+        acc.p += m.p;
+        acc.c += m.c;
+        acc.g += m.g;
+        return acc;
+      },
+      { kcal: 0, p: 0, c: 0, g: 0 }
+    );
 
-  let weeklyGramsTotal = 0;
-  const weeklyTotals = state.weeklyShopping.reduce(
-    (acc, wItem) => {
-      const gr = Number(wItem.grams) || 0;
-      weeklyGramsTotal += gr;
-      const food = state.foods.find((f) => String(f.id) === String(wItem.foodId));
-      const m = calcFoodMacrosForGrams(food, gr);
-      acc.kcal += m.kcal;
-      acc.p += m.p;
-      acc.c += m.c;
-      acc.g += m.g;
-      return acc;
-    },
-    { kcal: 0, p: 0, c: 0, g: 0 }
-  );
+    const defaultFood = state.foods[0] || null;
+    const initWeeklyCalcKcal = Math.round(calcFoodMacrosForGrams(defaultFood, 100).kcal);
+    const initDefaultBrand = escapeAttr(defaultFood?.brand || "");
+    const initDefaultStore = escapeAttr(defaultFood?.store || "");
 
-  const defaultFood = state.foods[0] || null;
-  const initWeeklyCalcKcal = Math.round(calcFoodMacrosForGrams(defaultFood, 100).kcal);
-  const initDefaultBrand = escapeAttr(defaultFood?.brand || "");
-  const initDefaultStore = escapeAttr(defaultFood?.store || "");
+    const foodSelectOpts = state.foods
+      .map((f) => `<option value="${f.id}">${foodIcon(f)} ${f.name} (${Math.round(Number(f.kcal_100g) || 0)} kcal/100g)</option>`)
+      .join("");
 
-  const foodSelectOpts = state.foods
-    .map((f) => `<option value="${f.id}">${foodIcon(f)} ${f.name} (${Math.round(Number(f.kcal_100g) || 0)} kcal/100g)</option>`)
-    .join("");
+    contentEl.innerHTML = `
+      <div class="space-y-4">
+        ${subNavHtml}
 
-  contentEl.innerHTML = `
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-      <!-- COLONNA SINISTRA: LISTA SPESA -->
-      <div class="lg:col-span-7 space-y-4">
-        <div class="bg-white border border-[#e7e2da] rounded-2xl p-5 space-y-3">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 class="font-editorial text-2xl font-bold text-[#4f7748]">Lista Spesa · ${getSeasonLabel()}</h2>
-              <p class="text-xs text-[#6b655c]">Spuntati: ${checkedCount} / ${allItems.length} · Spuntando invii alla Spesa Settimanale</p>
-            </div>
-            <div class="flex flex-wrap items-center gap-1.5">
-              <button data-group-mode="store" type="button" class="px-3 py-1.5 rounded-xl text-xs font-semibold transition ${
-                groupBy === "store" ? "bg-[#4f7748] text-white" : "bg-[#e8f0e6] text-[#3c5e36]"
-              }">Per Negozio</button>
-              <button data-group-mode="category" type="button" class="px-3 py-1.5 rounded-xl text-xs font-semibold transition ${
-                groupBy === "category" ? "bg-[#4f7748] text-white" : "bg-[#e8f0e6] text-[#3c5e36]"
-              }">Per Categoria</button>
-              <button id="btn-reset-checks" type="button" class="px-3 py-1.5 rounded-xl bg-[#f4efe8] hover:bg-[#eae2d7] text-[#5c564d] text-xs font-semibold">Reset</button>
-              <button id="btn-go-weekly-shop" type="button" class="px-3 py-1.5 rounded-xl bg-[#f7efe0] hover:bg-[#efe3cb] text-[#7d5715] text-xs font-semibold transition">Spesa Settimanale (${state.weeklyShopping.length})</button>
-            </div>
-          </div>
-          <input id="shop-filter" type="search" value="${escapeAttr(state.shoppingFilter)}" placeholder="Filtra alimento, marca, negozio, note o categoria..." class="w-full bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3.5 py-2 text-sm text-[#1f1d1a]" />
-          <p id="shop-msg" class="text-xs text-[#b35329]"></p>
-        </div>
-
-        ${
-          orderedGroups.length === 0
-            ? `<div class="bg-white border border-[#e7e2da] rounded-2xl p-5 text-sm text-[#7a746b]">
-                Nessun elemento nella lista spesa per ${getSeasonLabel()}. Aggiungi alimenti o ricette nella scheda <strong>Piano</strong>.
-              </div>`
-            : orderedGroups
-                .map((gName) => {
-                  const items = grouped.get(gName) || [];
-                  const headerIcon = groupBy === "category" ? foodIcon(gName) : "🛒";
-                  return `
-                    <div class="bg-white border border-[#e7e2da] rounded-2xl p-4 space-y-2.5">
-                      <div class="flex items-center justify-between text-xs">
-                        <span class="font-editorial text-lg font-bold text-[#4f7748]">${headerIcon} ${gName}</span>
-                        <span class="text-[#6b655c]">${items.length} ${items.length === 1 ? "voce" : "voci"}</span>
-                      </div>
-                      <div class="space-y-2">
-                        ${items
-                          .map((it) => {
-                            const isChecked = Boolean(state.shoppingChecks[it.key]);
-                            const metaBits = [
-                              it.brand ? `Marca: ${it.brand}` : "",
-                              groupBy === "category" && it.store ? `Negozio: ${it.store}` : "",
-                              groupBy === "store" ? `Cat: ${it.category}` : "",
-                              it.notes ? `Note: ${it.notes}` : ""
-                            ].filter(Boolean).join(" · ");
-
-                            return `
-                              <div class="bg-[#fbfaf8] border border-[#ece6dc] rounded-xl p-3 space-y-2 text-xs">
-                                <div class="flex items-center justify-between gap-2">
-                                  <label class="flex items-center gap-2.5 cursor-pointer select-none flex-1">
-                                    <input data-shop-check="${it.key}" type="checkbox" ${isChecked ? "checked" : ""} class="w-4 h-4 accent-[#4f7748] rounded shrink-0" />
-                                    <span class="${isChecked ? "line-through text-[#9a9389]" : "text-[#1f1d1a] font-semibold text-sm"}">${foodIcon(it.category, it.name)} ${it.name}</span>
-                                  </label>
-                                  <strong class="text-sm ${isChecked ? "text-[#9a9389]" : "text-[#3c5e36]"} shrink-0">${Math.round(it.grams)}g</strong>
-                                </div>
-                                ${metaBits ? `<div class="text-[11px] text-[#6b655c] pl-6">${metaBits}</div>` : ""}
-                                <div class="grid grid-cols-2 gap-2 pl-6 pt-0.5">
-                                  <input data-shop-brand="${it.foodId}" type="text" value="${escapeAttr(it.brand)}" placeholder="Marca (es. Garofalo)" class="bg-white border border-[#dfd8ce] rounded-lg px-2.5 py-1.5 text-xs text-[#1f1d1a]" />
-                                  <input data-shop-store="${it.foodId}" type="text" value="${escapeAttr(it.store)}" placeholder="Negozio (es. Carrefour)" class="bg-white border border-[#dfd8ce] rounded-lg px-2.5 py-1.5 text-xs text-[#1f1d1a]" />
-                                </div>
-                                <div class="pl-6">
-                                  <input data-shop-note="${it.key}" data-shop-note-food="${it.foodId}" type="text" value="${escapeAttr(it.notes)}" placeholder="Note (es. 2 confezioni, in offerta...)" class="w-full bg-white border border-[#dfd8ce] rounded-lg px-2.5 py-1.5 text-xs text-[#1f1d1a]" />
-                                </div>
-                              </div>
-                            `;
-                          })
-                          .join("")}
-                      </div>
-                    </div>
-                  `;
-                })
-                .join("")
-        }
-      </div>
-
-      <!-- COLONNA DESTRA: SPESA SETTIMANALE -->
-      <div id="weekly-shop-column" class="lg:col-span-5 space-y-4">
-        <div class="bg-white border border-[#e7e2da] rounded-2xl p-5 space-y-3.5">
+        <div class="bg-white border border-[#e7e2da] rounded-2xl p-5 space-y-4">
           <div class="flex items-start justify-between gap-2">
             <div>
               <p class="text-[11px] font-semibold uppercase tracking-wide text-[#7d5715]">Carrello Settimanale · ${getSeasonLabel()}</p>
@@ -1543,7 +1461,7 @@ function renderShopping() {
 
           ${
             state.weeklyShopping.length === 0
-              ? `<p class="text-xs text-[#7a746b]">Nessun alimento nella spesa settimanale. Spunta una voce a sinistra o aggiungila qui sopra.</p>`
+              ? `<p class="text-xs text-[#7a746b]">Nessun alimento nella spesa settimanale. Spunta una voce nella Lista Spesa o aggiungila qui sopra.</p>`
               : `<div class="space-y-2.5">
                   ${state.weeklyShopping.map((wItem, idx) => {
                     const food = state.foods.find((f) => String(f.id) === String(wItem.foodId));
@@ -1587,141 +1505,261 @@ function renderShopping() {
           }
         </div>
       </div>
+    `;
+
+    document.querySelectorAll("[data-shop-subtab]").forEach((btn) => {
+      btn.onclick = () => {
+        state.shoppingSubTab = btn.dataset.shopSubtab === "weekly" ? "weekly" : "list";
+        renderShopping();
+      };
+    });
+
+    function updateWeeklyCalculatorPreview(syncMetaFields = false) {
+      const sel = document.getElementById("weekly-food-select");
+      const inp = document.getElementById("weekly-food-grams");
+      const prevBox = document.getElementById("weekly-calc-preview");
+      const macroBox = document.getElementById("weekly-calc-macros");
+      const storeInp = document.getElementById("weekly-food-store");
+      const brandInp = document.getElementById("weekly-food-brand");
+      const notesInp = document.getElementById("weekly-food-notes");
+      if (!sel || !inp || !prevBox || !macroBox) return;
+      const food = state.foods.find((f) => String(f.id) === String(sel.value));
+      if (syncMetaFields && food) {
+        if (storeInp) storeInp.value = food.store || "";
+        if (brandInp) brandInp.value = food.brand || "";
+        if (notesInp) notesInp.value = state.shoppingNotes[String(food.id)] || "";
+      }
+      const gr = Number(inp.value) || 0;
+      const m = calcFoodMacrosForGrams(food, gr);
+      prevBox.textContent = `${Math.round(m.kcal)} kcal`;
+      macroBox.textContent = `Macro stimati: P ${Math.round(m.p)}g · C ${Math.round(m.c)}g · G ${Math.round(m.g)}g`;
+    }
+
+    updateWeeklyCalculatorPreview(false);
+
+    const wSel = document.getElementById("weekly-food-select");
+    const wInp = document.getElementById("weekly-food-grams");
+    if (wSel) wSel.onchange = () => updateWeeklyCalculatorPreview(true);
+    if (wInp) wInp.oninput = () => updateWeeklyCalculatorPreview(false);
+
+    const wAddBtn = document.getElementById("btn-weekly-add-food");
+    if (wAddBtn) {
+      wAddBtn.onclick = () => {
+        const wMsg = document.getElementById("weekly-shop-msg");
+        const foodId = wSel?.value || "";
+        const grams = Number(wInp?.value) || 0;
+        const store = document.getElementById("weekly-food-store")?.value || "";
+        const brand = document.getElementById("weekly-food-brand")?.value || "";
+        const notes = document.getElementById("weekly-food-notes")?.value || "";
+        if (!foodId || grams <= 0) {
+          if (wMsg) wMsg.textContent = "Seleziona un alimento e indica i grammi.";
+          return;
+        }
+        if (notes.trim()) {
+          state.shoppingNotes[String(foodId)] = notes.trim();
+          saveShopNotesToStorage(state.shoppingNotes, state.user?.id, state.season);
+        }
+        upsertWeeklyShoppingFood(foodId, grams, false, { store, brand, notes });
+        renderShopping();
+      };
+    }
+
+    const wResetBtn = document.getElementById("btn-reset-weekly-shop");
+    if (wResetBtn) {
+      wResetBtn.onclick = () => {
+        state.weeklyShopping = [];
+        saveWeeklyShopToStorage(state.weeklyShopping, state.user?.id, state.season);
+        renderShopping();
+      };
+    }
+
+    document.querySelectorAll("[data-rm-weekly-item]").forEach((btn) => {
+      btn.onclick = () => {
+        const idx = Number(btn.dataset.rmWeeklyItem);
+        if (idx >= 0 && idx < state.weeklyShopping.length) {
+          state.weeklyShopping.splice(idx, 1);
+          saveWeeklyShopToStorage(state.weeklyShopping, state.user?.id, state.season);
+          renderShopping();
+        }
+      };
+    });
+
+    document.querySelectorAll("[data-weekly-edit-grams]").forEach((inp) => {
+      inp.onchange = () => {
+        const idx = Number(inp.dataset.weeklyEditGrams);
+        const val = Number(inp.value) || 0;
+        if (idx >= 0 && idx < state.weeklyShopping.length) {
+          if (val <= 0) {
+            state.weeklyShopping.splice(idx, 1);
+          } else {
+            state.weeklyShopping[idx].grams = val;
+          }
+          saveWeeklyShopToStorage(state.weeklyShopping, state.user?.id, state.season);
+          renderShopping();
+        }
+      };
+    });
+
+    document.querySelectorAll("[data-weekly-edit-store]").forEach((inp) => {
+      inp.onchange = () => {
+        const idx = Number(inp.dataset.weeklyEditStore);
+        if (idx >= 0 && idx < state.weeklyShopping.length) {
+          state.weeklyShopping[idx].store = inp.value.trim();
+          saveWeeklyShopToStorage(state.weeklyShopping, state.user?.id, state.season);
+          renderShopping();
+        }
+      };
+    });
+
+    document.querySelectorAll("[data-weekly-edit-brand]").forEach((inp) => {
+      inp.onchange = () => {
+        const idx = Number(inp.dataset.weeklyEditBrand);
+        if (idx >= 0 && idx < state.weeklyShopping.length) {
+          state.weeklyShopping[idx].brand = inp.value.trim();
+          saveWeeklyShopToStorage(state.weeklyShopping, state.user?.id, state.season);
+          renderShopping();
+        }
+      };
+    });
+
+    document.querySelectorAll("[data-weekly-edit-notes]").forEach((inp) => {
+      inp.onchange = () => {
+        const idx = Number(inp.dataset.weeklyEditNotes);
+        if (idx >= 0 && idx < state.weeklyShopping.length) {
+          const cleanNote = inp.value.trim();
+          state.weeklyShopping[idx].notes = cleanNote;
+          saveWeeklyShopToStorage(state.weeklyShopping, state.user?.id, state.season);
+          const fKey = String(state.weeklyShopping[idx].foodId);
+          state.shoppingNotes[fKey] = cleanNote;
+          saveShopNotesToStorage(state.shoppingNotes, state.user?.id, state.season);
+          renderShopping();
+        }
+      };
+    });
+
+    return;
+  }
+
+  const q = state.shoppingFilter.trim().toLowerCase();
+  const visibleItems = q
+    ? allItems.filter(
+        (it) =>
+          (it.name || "").toLowerCase().includes(q) ||
+          (it.category || "").toLowerCase().includes(q) ||
+          (it.brand || "").toLowerCase().includes(q) ||
+          (it.store || "").toLowerCase().includes(q) ||
+          (it.notes || "").toLowerCase().includes(q)
+      )
+    : allItems;
+
+  const groupBy = state.shoppingGroupBy === "category" ? "category" : "store";
+
+  const grouped = new Map();
+  visibleItems.forEach((it) => {
+    const groupKey = groupBy === "store"
+      ? ((it.store || "").trim() || "Negozio da assegnare")
+      : ((it.category || "").trim() || "Altro");
+    if (!grouped.has(groupKey)) grouped.set(groupKey, []);
+    grouped.get(groupKey).push(it);
+  });
+
+  const orderedGroups = Array.from(grouped.keys()).sort((a, b) => {
+    if (a === "Negozio da assegnare") return 1;
+    if (b === "Negozio da assegnare") return -1;
+    if (groupBy === "category") {
+      const ia = CATEGORIES.indexOf(a);
+      const ib = CATEGORIES.indexOf(b);
+      if (ia !== -1 && ib !== -1) return ia - ib;
+      if (ia !== -1) return -1;
+      if (ib !== -1) return 1;
+    }
+    return a.localeCompare(b);
+  });
+
+  contentEl.innerHTML = `
+    <div class="space-y-4">
+      ${subNavHtml}
+
+      <div class="bg-white border border-[#e7e2da] rounded-2xl p-5 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="font-editorial text-2xl font-bold text-[#4f7748]">Lista Spesa · ${getSeasonLabel()}</h2>
+            <p class="text-xs text-[#6b655c]">Spuntati: ${checkedCount} / ${allItems.length} · Spuntando invii alla Spesa Settimanale</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button data-group-mode="store" type="button" class="px-3 py-1.5 rounded-xl text-xs font-semibold transition ${
+              groupBy === "store" ? "bg-[#4f7748] text-white" : "bg-[#e8f0e6] text-[#3c5e36]"
+            }">Per Negozio</button>
+            <button data-group-mode="category" type="button" class="px-3 py-1.5 rounded-xl text-xs font-semibold transition ${
+              groupBy === "category" ? "bg-[#4f7748] text-white" : "bg-[#e8f0e6] text-[#3c5e36]"
+            }">Per Categoria</button>
+            <button id="btn-reset-checks" type="button" class="px-3 py-1.5 rounded-xl bg-[#f4efe8] hover:bg-[#eae2d7] text-[#5c564d] text-xs font-semibold">Reset</button>
+          </div>
+        </div>
+        <input id="shop-filter" type="search" value="${escapeAttr(state.shoppingFilter)}" placeholder="Filtra alimento, marca, negozio, note o categoria..." class="w-full bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3.5 py-2 text-sm text-[#1f1d1a]" />
+        <p id="shop-msg" class="text-xs text-[#b35329]"></p>
+      </div>
+
+      ${
+        orderedGroups.length === 0
+          ? `<div class="bg-white border border-[#e7e2da] rounded-2xl p-5 text-sm text-[#7a746b]">
+              Nessun elemento nella lista spesa per ${getSeasonLabel()}. Aggiungi alimenti o ricette nella scheda <strong>Piano</strong>.
+            </div>`
+          : orderedGroups
+              .map((gName) => {
+                const items = grouped.get(gName) || [];
+                const headerIcon = groupBy === "category" ? foodIcon(gName) : "🛒";
+                return `
+                  <div class="bg-white border border-[#e7e2da] rounded-2xl p-4 space-y-2.5">
+                    <div class="flex items-center justify-between text-xs">
+                      <span class="font-editorial text-lg font-bold text-[#4f7748]">${headerIcon} ${gName}</span>
+                      <span class="text-[#6b655c]">${items.length} ${items.length === 1 ? "voce" : "voci"}</span>
+                    </div>
+                    <div class="space-y-2">
+                      ${items
+                        .map((it) => {
+                          const isChecked = Boolean(state.shoppingChecks[it.key]);
+                          const metaBits = [
+                            it.brand ? `Marca: ${it.brand}` : "",
+                            groupBy === "category" && it.store ? `Negozio: ${it.store}` : "",
+                            groupBy === "store" ? `Cat: ${it.category}` : "",
+                            it.notes ? `Note: ${it.notes}` : ""
+                          ].filter(Boolean).join(" · ");
+
+                          return `
+                            <div class="bg-[#fbfaf8] border border-[#ece6dc] rounded-xl p-3 space-y-2 text-xs">
+                              <div class="flex items-center justify-between gap-2">
+                                <label class="flex items-center gap-2.5 cursor-pointer select-none flex-1">
+                                  <input data-shop-check="${it.key}" type="checkbox" ${isChecked ? "checked" : ""} class="w-4 h-4 accent-[#4f7748] rounded shrink-0" />
+                                  <span class="${isChecked ? "line-through text-[#9a9389]" : "text-[#1f1d1a] font-semibold text-sm"}">${foodIcon(it.category, it.name)} ${it.name}</span>
+                                </label>
+                                <strong class="text-sm ${isChecked ? "text-[#9a9389]" : "text-[#3c5e36]"} shrink-0">${Math.round(it.grams)}g</strong>
+                              </div>
+                              ${metaBits ? `<div class="text-[11px] text-[#6b655c] pl-6">${metaBits}</div>` : ""}
+                              <div class="grid grid-cols-2 gap-2 pl-6 pt-0.5">
+                                <input data-shop-brand="${it.foodId}" type="text" value="${escapeAttr(it.brand)}" placeholder="Marca (es. Garofalo)" class="bg-white border border-[#dfd8ce] rounded-lg px-2.5 py-1.5 text-xs text-[#1f1d1a]" />
+                                <input data-shop-store="${it.foodId}" type="text" value="${escapeAttr(it.store)}" placeholder="Negozio (es. Carrefour)" class="bg-white border border-[#dfd8ce] rounded-lg px-2.5 py-1.5 text-xs text-[#1f1d1a]" />
+                              </div>
+                              <div class="pl-6">
+                                <input data-shop-note="${it.key}" data-shop-note-food="${it.foodId}" type="text" value="${escapeAttr(it.notes)}" placeholder="Note (es. 2 confezioni, in offerta...)" class="w-full bg-white border border-[#dfd8ce] rounded-lg px-2.5 py-1.5 text-xs text-[#1f1d1a]" />
+                              </div>
+                            </div>
+                          `;
+                        })
+                        .join("")}
+                    </div>
+                  </div>
+                `;
+              })
+              .join("")
+      }
     </div>
   `;
 
-  const goWeeklyBtn = document.getElementById("btn-go-weekly-shop");
-  if (goWeeklyBtn) {
-    goWeeklyBtn.onclick = () => {
-      const col = document.getElementById("weekly-shop-column");
-      if (col) {
-        col.scrollIntoView({ behavior: "smooth", block: "start" });
-      }
-      const sel = document.getElementById("weekly-food-select");
-      if (sel) sel.focus();
-    };
-  }
-
-  function updateWeeklyCalculatorPreview(syncMetaFields = false) {
-    const sel = document.getElementById("weekly-food-select");
-    const inp = document.getElementById("weekly-food-grams");
-    const prevBox = document.getElementById("weekly-calc-preview");
-    const macroBox = document.getElementById("weekly-calc-macros");
-    const storeInp = document.getElementById("weekly-food-store");
-    const brandInp = document.getElementById("weekly-food-brand");
-    const notesInp = document.getElementById("weekly-food-notes");
-    if (!sel || !inp || !prevBox || !macroBox) return;
-    const food = state.foods.find((f) => String(f.id) === String(sel.value));
-    if (syncMetaFields && food) {
-      if (storeInp) storeInp.value = food.store || "";
-      if (brandInp) brandInp.value = food.brand || "";
-      if (notesInp) notesInp.value = state.shoppingNotes[String(food.id)] || "";
-    }
-    const gr = Number(inp.value) || 0;
-    const m = calcFoodMacrosForGrams(food, gr);
-    prevBox.textContent = `${Math.round(m.kcal)} kcal`;
-    macroBox.textContent = `Macro stimati: P ${Math.round(m.p)}g · C ${Math.round(m.c)}g · G ${Math.round(m.g)}g`;
-  }
-
-  updateWeeklyCalculatorPreview(false);
-
-  const wSel = document.getElementById("weekly-food-select");
-  const wInp = document.getElementById("weekly-food-grams");
-  if (wSel) wSel.onchange = () => updateWeeklyCalculatorPreview(true);
-  if (wInp) wInp.oninput = () => updateWeeklyCalculatorPreview(false);
-
-  const wAddBtn = document.getElementById("btn-weekly-add-food");
-  if (wAddBtn) {
-    wAddBtn.onclick = () => {
-      const wMsg = document.getElementById("weekly-shop-msg");
-      const foodId = wSel?.value || "";
-      const grams = Number(wInp?.value) || 0;
-      const store = document.getElementById("weekly-food-store")?.value || "";
-      const brand = document.getElementById("weekly-food-brand")?.value || "";
-      const notes = document.getElementById("weekly-food-notes")?.value || "";
-      if (!foodId || grams <= 0) {
-        if (wMsg) wMsg.textContent = "Seleziona un alimento e indica i grammi.";
-        return;
-      }
-      if (notes.trim()) {
-        state.shoppingNotes[String(foodId)] = notes.trim();
-        saveShopNotesToStorage(state.shoppingNotes, state.user?.id, state.season);
-      }
-      upsertWeeklyShoppingFood(foodId, grams, false, { store, brand, notes });
-      renderShopping();
-    };
-  }
-
-  const wResetBtn = document.getElementById("btn-reset-weekly-shop");
-  if (wResetBtn) {
-    wResetBtn.onclick = () => {
-      state.weeklyShopping = [];
-      saveWeeklyShopToStorage(state.weeklyShopping, state.user?.id, state.season);
-      renderShopping();
-    };
-  }
-
-  document.querySelectorAll("[data-rm-weekly-item]").forEach((btn) => {
+  document.querySelectorAll("[data-shop-subtab]").forEach((btn) => {
     btn.onclick = () => {
-      const idx = Number(btn.dataset.rmWeeklyItem);
-      if (idx >= 0 && idx < state.weeklyShopping.length) {
-        state.weeklyShopping.splice(idx, 1);
-        saveWeeklyShopToStorage(state.weeklyShopping, state.user?.id, state.season);
-        renderShopping();
-      }
-    };
-  });
-
-  document.querySelectorAll("[data-weekly-edit-grams]").forEach((inp) => {
-    inp.onchange = () => {
-      const idx = Number(inp.dataset.weeklyEditGrams);
-      const val = Number(inp.value) || 0;
-      if (idx >= 0 && idx < state.weeklyShopping.length) {
-        if (val <= 0) {
-          state.weeklyShopping.splice(idx, 1);
-        } else {
-          state.weeklyShopping[idx].grams = val;
-        }
-        saveWeeklyShopToStorage(state.weeklyShopping, state.user?.id, state.season);
-        renderShopping();
-      }
-    };
-  });
-
-  document.querySelectorAll("[data-weekly-edit-store]").forEach((inp) => {
-    inp.onchange = () => {
-      const idx = Number(inp.dataset.weeklyEditStore);
-      if (idx >= 0 && idx < state.weeklyShopping.length) {
-        state.weeklyShopping[idx].store = inp.value.trim();
-        saveWeeklyShopToStorage(state.weeklyShopping, state.user?.id, state.season);
-        renderShopping();
-      }
-    };
-  });
-
-  document.querySelectorAll("[data-weekly-edit-brand]").forEach((inp) => {
-    inp.onchange = () => {
-      const idx = Number(inp.dataset.weeklyEditBrand);
-      if (idx >= 0 && idx < state.weeklyShopping.length) {
-        state.weeklyShopping[idx].brand = inp.value.trim();
-        saveWeeklyShopToStorage(state.weeklyShopping, state.user?.id, state.season);
-        renderShopping();
-      }
-    };
-  });
-
-  document.querySelectorAll("[data-weekly-edit-notes]").forEach((inp) => {
-    inp.onchange = () => {
-      const idx = Number(inp.dataset.weeklyEditNotes);
-      if (idx >= 0 && idx < state.weeklyShopping.length) {
-        const cleanNote = inp.value.trim();
-        state.weeklyShopping[idx].notes = cleanNote;
-        saveWeeklyShopToStorage(state.weeklyShopping, state.user?.id, state.season);
-        const fKey = String(state.weeklyShopping[idx].foodId);
-        state.shoppingNotes[fKey] = cleanNote;
-        saveShopNotesToStorage(state.shoppingNotes, state.user?.id, state.season);
-        renderShopping();
-      }
+      state.shoppingSubTab = btn.dataset.shopSubtab === "weekly" ? "weekly" : "list";
+      renderShopping();
     };
   });
 
@@ -2472,7 +2510,7 @@ if (btnForgotPassword) {
     setMsg("Invio link di recupero...");
     try {
       const { error } = await db.auth.resetPasswordForEmail(email, {
-        redirectTo: `${window.location.origin}/?v=4d`
+        redirectTo: `${window.location.origin}/?v=4e`
       });
       if (error) return setMsg("Errore recupero password: " + error.message);
       setMsg("Email inviata! Controlla la casella di posta (anche Spam) per reimpostare la password.");
