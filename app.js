@@ -663,9 +663,9 @@ async function loadCoreData() {
     db.from("recipe_ingredients").select("*"),
     db.from("weekly_plan").select("*").eq("user_id", uid),
     db.from("shopping_checks").select("*").eq("user_id", uid),
-    db.from("supplements").select("*").eq("user_id", uid).order("created_at", { ascending: true }),
+    db.from("supplements").select("*").eq("user_id", uid),
     db.from("daily_supplements").select("*").eq("user_id", uid).eq("log_date", state.selectedDate),
-    db.from("supplement_shopping").select("*").eq("user_id", uid).order("created_at", { ascending: true })
+    db.from("supplement_shopping").select("*").eq("user_id", uid)
   ]);
 
   if (!tRes.error && tRes.data && tRes.data.length > 0) {
@@ -2081,10 +2081,10 @@ function renderSupplements() {
         <h2 class="font-editorial text-2xl font-bold text-[#3f727a]">Nuovo Integratore</h2>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
           <input id="sup-name" type="text" placeholder="Nome (es. Creatina monoidrato)" class="bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3.5 py-2.5 text-sm text-[#1f1d1a]" />
-          <input id="sup-brand" type="text" placeholder="Marca (es. Optimum Nutrition)" class="bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3.5 py-2.5 text-sm text-[#1f1d1a]" />
+          <input id="sup-brand" type="text" placeholder="Marca (es. Prozis)" class="bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3.5 py-2.5 text-sm text-[#1f1d1a]" />
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-          <input id="sup-dosage" type="text" placeholder="Dosaggio (es. 3g)" class="bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3.5 py-2.5 text-sm text-[#1f1d1a]" />
+          <input id="sup-dosage" type="text" placeholder="Dosaggio (es. 5 gr)" class="bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3.5 py-2.5 text-sm text-[#1f1d1a]" />
           <select id="sup-timing" class="bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3.5 py-2.5 text-sm text-[#1f1d1a]">
             ${TIMINGS.map((t) => `<option value="${t}">${t}</option>`).join("")}
           </select>
@@ -2183,12 +2183,9 @@ function renderSupplements() {
 
         <div class="space-y-2 text-xs">
           <select id="sup-shop-select" class="w-full bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3.5 py-2.5 text-sm text-[#1f1d1a]">
-            <option value="">Seleziona un integratore salvato...</option>
+            <option value="">${state.supplements.length > 0 ? "Seleziona un integratore aggiunto..." : "Aggiungi prima un integratore qui sopra"}</option>
             ${savedSupOptions}
-            <option value="__custom__">+ Altro integratore (scrivi a mano)</option>
           </select>
-
-          <input id="sup-shop-name" type="text" placeholder="Integratore da comprare (es. Omega 3)" class="${state.supplements.length > 0 ? "hidden " : ""}w-full bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3.5 py-2 text-sm text-[#1f1d1a]" />
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <input id="sup-shop-brand" type="text" placeholder="Marca (compilata in automatico)" class="bg-[#fbfaf8] border border-[#e5dfd5] rounded-xl px-3.5 py-2 text-sm text-[#1f1d1a]" />
@@ -2290,25 +2287,32 @@ function renderSupplements() {
     const chosenDays = ALL_DAY_KEYS.filter((d) => state.draftSupDays.includes(d));
     const finalDays = chosenDays.length > 0 ? chosenDays : [...ALL_DAY_KEYS];
     sMsg.textContent = "Salvataggio su Supabase...";
+
+    const payload = {
+      user_id: state.user.id,
+      name,
+      brand,
+      dosage,
+      timing,
+      days_of_week: finalDays
+    };
+
     const { data, error } = await db
       .from("supplements")
-      .insert({
-        user_id: state.user.id,
-        name,
-        brand,
-        dosage,
-        timing,
-        days_of_week: finalDays
-      })
+      .insert(payload)
       .select()
       .single();
+
     if (error) {
       sMsg.textContent = "Errore: " + error.message;
     } else {
+      const savedItem = data || { id: Date.now(), ...payload };
       state.supplements.push({
-        ...data,
-        brand: data.brand || "",
-        days_of_week: Array.isArray(data.days_of_week) && data.days_of_week.length > 0 ? data.days_of_week : finalDays
+        ...savedItem,
+        brand: savedItem.brand || brand || "",
+        days_of_week: Array.isArray(savedItem.days_of_week) && savedItem.days_of_week.length > 0
+          ? savedItem.days_of_week
+          : finalDays
       });
       state.draftSupDays = [...ALL_DAY_KEYS];
       renderSupplements();
@@ -2377,38 +2381,19 @@ function renderSupplements() {
   });
 
   const supShopSelect = document.getElementById("sup-shop-select");
-  const supShopNameInp = document.getElementById("sup-shop-name");
   const supShopBrandInp = document.getElementById("sup-shop-brand");
   const supShopQtyInp = document.getElementById("sup-shop-qty");
 
   if (supShopSelect) {
     supShopSelect.onchange = () => {
       const val = supShopSelect.value;
-      if (val === "__custom__") {
-        if (supShopNameInp) {
-          supShopNameInp.classList.remove("hidden");
-          supShopNameInp.value = "";
-          supShopNameInp.focus();
-        }
-        if (supShopBrandInp) supShopBrandInp.value = "";
-        return;
-      }
-
       if (!val) {
-        if (supShopNameInp) {
-          supShopNameInp.classList.add("hidden");
-          supShopNameInp.value = "";
-        }
         if (supShopBrandInp) supShopBrandInp.value = "";
         return;
       }
 
       const found = state.supplements.find((s) => String(s.id) === String(val));
       if (found) {
-        if (supShopNameInp) {
-          supShopNameInp.classList.add("hidden");
-          supShopNameInp.value = found.name || "";
-        }
         if (supShopBrandInp) supShopBrandInp.value = found.brand || "";
         if (supShopQtyInp && !supShopQtyInp.value && found.dosage) {
           supShopQtyInp.value = found.dosage;
@@ -2420,34 +2405,38 @@ function renderSupplements() {
   document.getElementById("btn-add-sup-shop").onclick = async () => {
     const ssMsg = document.getElementById("sup-shop-msg");
     const selVal = supShopSelect?.value || "";
-    const foundSup = selVal && selVal !== "__custom__"
+    const foundSup = selVal
       ? state.supplements.find((s) => String(s.id) === String(selVal))
       : null;
 
-    const name = (foundSup?.name || supShopNameInp?.value || "").trim();
-    const brand = (supShopBrandInp?.value || foundSup?.brand || "").trim();
-    const quantity_note = (supShopQtyInp?.value || "").trim();
-
-    if (!name) {
-      ssMsg.textContent = "Seleziona un integratore dal menu o inserisci un nome.";
+    if (!foundSup) {
+      ssMsg.textContent = "Seleziona un integratore dal menu a tendina.";
       return;
     }
+
+    const name = foundSup.name;
+    const brand = (supShopBrandInp?.value || foundSup.brand || "").trim();
+    const quantity_note = (supShopQtyInp?.value || "").trim();
+
     ssMsg.textContent = "Salvataggio...";
+    const payload = {
+      user_id: state.user.id,
+      name,
+      brand,
+      quantity_note,
+      checked: false
+    };
+
     const { data, error } = await db
       .from("supplement_shopping")
-      .insert({
-        user_id: state.user.id,
-        name,
-        brand,
-        quantity_note,
-        checked: false
-      })
+      .insert(payload)
       .select()
       .single();
+
     if (error) {
       ssMsg.textContent = "Errore: " + error.message;
     } else {
-      state.supplementShopping.push(data);
+      state.supplementShopping.push(data || { id: Date.now(), ...payload });
       renderSupplements();
     }
   };
